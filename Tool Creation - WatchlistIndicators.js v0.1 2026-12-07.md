@@ -25,8 +25,25 @@
 ---
 
 ## 3. Default Settings
+Defaults depend on the user's active Wikipedia light/dark mode (detected the same way as the Live Preview's initial theme: Vector 2022 night mode, OS-synced night mode, or the Dark Mode gadget). Defaults are evaluated when needed, so they always reflect the current theme. Saved user settings always override defaults; defaults only fill in values the user has not saved, and are applied by the **Reset defaults** button.
+
+### 3.1 Dark Mode Defaults
 | Setting | Unread Changes | Already Read |
 | :--- | :--- | :--- |
+| **Symbol** | `●` (Filled circle) | `●` (Filled circle) |
+| **Color (Hex)** | `#FFFFFF` | `#54595D` |
+| **Size (`em`)** | `1.0` | `1.0` |
+| **Font Weight** | `normal` | `normal` |
+
+### 3.2 Light Mode Defaults
+| Setting | Unread Changes | Already Read |
+| :--- | :--- | :--- |
+| **Symbol** | `●` (Filled circle) | `○` (Hollow circle) |
+| **Color (Hex)** | `#54595D` | `#5C6165` |
+| **Size (`em`)** | `1.0` | `1.0` |
+| **Font Weight** | `normal` | `normal` |
+
+--- | :--- | :--- |
 | **Symbol** | `●` (Filled circle) | `●` (Filled circle) |
 | **Color (Hex)** | `#FFFFFF` | `#54595D` |
 | **Size (`em`)** | `1.0` | `1.0` |
@@ -78,7 +95,7 @@
 ### 5.3 Pinned Bottom Footer Bar
 * **Anchoring & Tight Framing:** Housed inside a fixed bottom footer container (`$foot`) framed at the bottom of the dialog with a top border (`1px solid`) and **zero vertical or outer padding** so the footer height matches the buttons and never shifts when inner body elements expand or contract.
 * **Controls & Edge Alignment:**
-  * **Bottom-Left Edge:** **Reset defaults** button flush against the bottom-left corner of the modal border.
+  * **Bottom-Left Edge:** **Reset defaults** button (restores the defaults for the active light/dark mode, per Section 3) flush against the bottom-left corner of the modal border.
   * **Right:** Bold **Cancel** text link (`font-weight: bold`), positioned immediately to the left of the **Save** button.
   * **Bottom-Right Edge:** Primary **Save** button flush against the bottom-right corner of the modal border (persists JSON via `mw.Api().saveOption()`, updates live Watchlist CSS, shows a MediaWiki success notification, and closes the dialog).
 

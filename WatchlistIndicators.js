@@ -4,6 +4,7 @@
  * A MediaWiki user script for English Wikipedia (Special:Watchlist) that lets editors
  * customize the read and unread indicator icons in the modern Watchlist interface
  * (Structured Change Filters / RCFilters) via an interactive OOUI settings dialog.
+ * Default symbols and colors adapt automatically to the user's light/dark mode.
  *
  * Key Features:
  * - Injects a "Customize indicators" link directly into the Watchlist navigation tab bar
@@ -34,9 +35,9 @@
     // MediaWiki requires all custom user-script preference keys to begin with "userjs-".
     var OPTION_KEY = 'userjs-watchlist-indicators';
 
-    // Default indicator settings used when a user runs the script for the first time
-    // or clicks the "Reset defaults" button.
-    var DEFAULT_CONFIG = {
+    // Default indicator settings for Dark Mode. Also used when the user runs the script for
+    // the first time or clicks the "Reset defaults" button while Wikipedia is in dark mode.
+    var DEFAULTS_DARK = {
         unreadSymbol: '●',
         unreadColor: '#FFFFFF',
         unreadSize: 1.0,
@@ -46,6 +47,28 @@
         readSize: 1.0,
         readWeight: 'normal'
     };
+
+    // Default indicator settings for Light Mode: filled circle for unread, hollow circle for read.
+    var DEFAULTS_LIGHT = {
+        unreadSymbol: '●',
+        unreadColor: '#54595D',
+        unreadSize: 1.0,
+        unreadWeight: 'normal',
+        readSymbol: '○',
+        readColor: '#5C6165',
+        readSize: 1.0,
+        readWeight: 'normal'
+    };
+
+    /**
+     * Returns a fresh copy of the default configuration matching the user's active
+     * Wikipedia light/dark mode. Evaluated at call time so it always reflects the current theme.
+     *
+     * @return {Object} Default configuration object for the active theme
+     */
+    function getDefaultConfig() {
+        return $.extend({}, detectPreferredTheme() === 'dark' ? DEFAULTS_DARK : DEFAULTS_LIGHT);
+    }
 
     // Curated list of geometric Unicode symbols shown in the "Symbol preset" dropdowns.
     // Selecting "CUSTOM" lets the user type any arbitrary Unicode character or emoji.
@@ -104,21 +127,21 @@
 
     /**
      * Retrieves the user's saved configuration JSON from MediaWiki's client-side user options
-     * and merges it with DEFAULT_CONFIG so any missing or newly added properties have safe defaults.
+     * and merges it with getDefaultConfig() so any missing or newly added properties have safe defaults.
      *
      * @return {Object} Complete configuration object
      */
     function getSavedConfig() {
         var raw = mw.user.options.get(OPTION_KEY);
         if (!raw) {
-            return $.extend({}, DEFAULT_CONFIG);
+            return getDefaultConfig();
         }
         try {
             var parsed = JSON.parse(raw);
-            return $.extend({}, DEFAULT_CONFIG, parsed);
+            return $.extend(getDefaultConfig(), parsed);
         } catch (e) {
             // If stored JSON was somehow corrupted, fall back gracefully to defaults.
-            return $.extend({}, DEFAULT_CONFIG);
+            return getDefaultConfig();
         }
     }
 
@@ -274,10 +297,10 @@
     function applyStylesToWatchlist(config) {
         var unreadSym = escapeCssContent(config.unreadSymbol);
         var readSym = escapeCssContent(config.readSymbol);
-        var unreadColor = sanitizeColor(config.unreadColor, DEFAULT_CONFIG.unreadColor);
-        var readColor = sanitizeColor(config.readColor, DEFAULT_CONFIG.readColor);
-        var unreadSize = cleanSize(config.unreadSize, DEFAULT_CONFIG.unreadSize);
-        var readSize = cleanSize(config.readSize, DEFAULT_CONFIG.readSize);
+        var unreadColor = sanitizeColor(config.unreadColor, getDefaultConfig().unreadColor);
+        var readColor = sanitizeColor(config.readColor, getDefaultConfig().readColor);
+        var unreadSize = cleanSize(config.unreadSize, getDefaultConfig().unreadSize);
+        var readSize = cleanSize(config.readSize, getDefaultConfig().readSize);
         var unreadWeight = config.unreadWeight === 'bold' ? 'bold' : 'normal';
         var readWeight = config.readWeight === 'bold' ? 'bold' : 'normal';
 
@@ -1082,14 +1105,14 @@
                 backgroundColor: 'var(--background-color-interactive-subtle, #f8f9fa)'
             });
 
-            // Left button: Reset all fields back to DEFAULT_CONFIG.
+            // Left button: Reset all fields back to the defaults for the active light/dark mode.
             var resetBtn = new OO.ui.ButtonWidget({
                 label: 'Reset defaults',
                 flags: ['destructive']
             });
             resetBtn.on('click', function () {
                 closeActivePopover();
-                self.setFormValues(DEFAULT_CONFIG);
+                self.setFormValues(getDefaultConfig());
             });
 
             // Right text link: Bold "Cancel" link that discards unsaved changes and closes modal.
@@ -1167,13 +1190,13 @@
          */
         WatchlistIndicatorDialog.prototype.getFormValues = function () {
             return {
-                unreadSymbol: this.unreadControls.symbolInput.getValue() || DEFAULT_CONFIG.unreadSymbol,
+                unreadSymbol: this.unreadControls.symbolInput.getValue() || getDefaultConfig().unreadSymbol,
                 unreadColor: this.unreadControls.colorCtrl.getValue(),
-                unreadSize: cleanSize(this.unreadControls.sizeInput.getValue(), DEFAULT_CONFIG.unreadSize),
+                unreadSize: cleanSize(this.unreadControls.sizeInput.getValue(), getDefaultConfig().unreadSize),
                 unreadWeight: this.unreadControls.weightDropdown.getValue(),
-                readSymbol: this.readControls.symbolInput.getValue() || DEFAULT_CONFIG.readSymbol,
+                readSymbol: this.readControls.symbolInput.getValue() || getDefaultConfig().readSymbol,
                 readColor: this.readControls.colorCtrl.getValue(),
-                readSize: cleanSize(this.readControls.sizeInput.getValue(), DEFAULT_CONFIG.readSize),
+                readSize: cleanSize(this.readControls.sizeInput.getValue(), getDefaultConfig().readSize),
                 readWeight: this.readControls.weightDropdown.getValue()
             };
         };
@@ -1189,12 +1212,12 @@
             }
             this.unreadControls.symbolInput.setValue(cfg.unreadSymbol);
             this.unreadControls.colorCtrl.setValue(cfg.unreadColor);
-            this.unreadControls.sizeInput.setValue(cleanSize(cfg.unreadSize, DEFAULT_CONFIG.unreadSize));
+            this.unreadControls.sizeInput.setValue(cleanSize(cfg.unreadSize, getDefaultConfig().unreadSize));
             this.unreadControls.weightDropdown.setValue(cfg.unreadWeight);
 
             this.readControls.symbolInput.setValue(cfg.readSymbol);
             this.readControls.colorCtrl.setValue(cfg.readColor);
-            this.readControls.sizeInput.setValue(cleanSize(cfg.readSize, DEFAULT_CONFIG.readSize));
+            this.readControls.sizeInput.setValue(cleanSize(cfg.readSize, getDefaultConfig().readSize));
             this.readControls.weightDropdown.setValue(cfg.readWeight);
 
             this.updatePreview();

@@ -1,12 +1,41 @@
+/**
+ * WatchlistIndicators.js
+ * ----------------------
+ * A MediaWiki user script for English Wikipedia (Special:Watchlist) that lets editors
+ * customize the read and unread indicator icons in the modern Watchlist interface
+ * (Structured Change Filters / RCFilters) via an interactive OOUI settings dialog.
+ *
+ * Key Features:
+ * - Injects a "Customize indicators" link directly into the Watchlist navigation tab bar
+ *   (with a fallback link in the page's "Tools" menu).
+ * - Opens an OOUI modal dialog to configure symbols/emojis, colors, font sizes, and weights
+ *   independently for unread and already-read watchlist entries.
+ * - Includes an isolated Dark/Light live preview box that automatically detects the user's
+ *   active Wikipedia theme and leaves the live Watchlist untouched until "Save" is clicked.
+ * - Saves preferences cleanly to the user's MediaWiki account via mw.Api().saveOption().
+ *
+ * Installation:
+ * Add the following line to your Special:MyPage/common.js:
+ *   {{subst:lusc|User:YourUsername/WatchlistIndicators.js}}
+ * Or:
+ *   importScript( 'User:YourUsername/WatchlistIndicators.js' );
+ */
+
 (function () {
     'use strict';
 
+    // Guard clause: Stop immediately if the user is on any page other than Special:Watchlist.
+    // This prevents unnecessary resource loading or DOM queries across the rest of Wikipedia.
     if (mw.config.get('wgCanonicalSpecialPageName') !== 'Watchlist') {
         return;
     }
 
+    // The preference key under which user settings are stored in MediaWiki's database.
+    // MediaWiki requires all custom user-script preference keys to begin with "userjs-".
     var OPTION_KEY = 'userjs-watchlist-indicators';
 
+    // Default indicator settings used when a user runs the script for the first time
+    // or clicks the "Reset defaults" button.
     var DEFAULT_CONFIG = {
         unreadSymbol: '●',
         unreadColor: '#FFFFFF',
@@ -18,6 +47,8 @@
         readWeight: 'normal'
     };
 
+    // Curated list of geometric Unicode symbols shown in the "Symbol preset" dropdowns.
+    // Selecting "CUSTOM" lets the user type any arbitrary Unicode character or emoji.
     var SYMBOL_PRESETS = [
         { data: '●', label: '●  Filled circle' },
         { data: '○', label: '○  Hollow circle' },
@@ -35,30 +66,34 @@
         { data: 'CUSTOM', label: 'Custom character / emoji...' }
     ];
 
+    // 36 quick-pick hex colors arranged in a 3-row x 12-column grid inside the color popover.
+    // Covers grayscale tones (for subtle read indicators) and vibrant colors (for unread alerts).
     var COLOR_SWATCHES = [
         '#FFFFFF', '#EAECF0', '#C8CCD1', '#A2A9B1', '#72777D', '#54595D', '#202122', '#000000', '#FFEBEE', '#FFCDD2', '#EF5350', '#D32F2F',
         '#FFE600', '#FFD700', '#FFF176', '#FBC02D', '#FF9800', '#F57C00', '#E65100', '#8D6E63', '#E8F5E9', '#A5D6A7', '#4E8C62', '#2E7D32',
         '#00E676', '#00BFA5', '#00BCD4', '#0097A7', '#E3F2FD', '#90CAF9', '#42A5F5', '#1E88E5', '#3366CC', '#5C6BC0', '#AB47BC', '#EC407A'
     ];
 
+    /**
+     * Helper function to create a jQuery-wrapped DOM element using document.createElement().
+     * Avoids raw HTML tag strings so the script remains clean and safe from HTML parsing quirks.
+     *
+     * @param {string} tagName The HTML tag name to create (e.g., 'div', 'span', 'button')
+     * @return {jQuery} A jQuery object wrapping the newly created element
+     */
     function el(tagName) {
         return $(document.createElement(tagName));
     }
 
-    function detectPreferredTheme() {
-        var htmlEl = document.documentElement;
-        if (htmlEl.classList.contains('skin-theme-clientpref-night') || htmlEl.classList.contains('client-darkmode')) {
-            return 'dark';
-        }
-        if (htmlEl.classList.contains('skin-theme-clientpref-day')) {
-            return 'light';
-        }
-        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-            return 'dark';
-        }
-        return 'light';
-    }
-
+    /**
+     * Parses a numeric font-size value and rounds it strictly to 2 decimal places.
+     * Prevents JavaScript floating-point arithmetic drift (such as 1.7000000000000002)
+     * when stepping up or down by 0.05 in the NumberInputWidget.
+     *
+     * @param {string|number} val The candidate size value
+     * @param {number} fallback Safe default size if the input is not a valid number
+     * @return {number} Clean rounded size value
+     */
     function cleanSize(val, fallback) {
         var n = parseFloat(val);
         if (isNaN(n)) {
@@ -67,6 +102,12 @@
         return Math.round(n * 100) / 100;
     }
 
+    /**
+     * Retrieves the user's saved configuration JSON from MediaWiki's client-side user options
+     * and merges it with DEFAULT_CONFIG so any missing or newly added properties have safe defaults.
+     *
+     * @return {Object} Complete configuration object
+     */
     function getSavedConfig() {
         var raw = mw.user.options.get(OPTION_KEY);
         if (!raw) {
@@ -76,10 +117,18 @@
             var parsed = JSON.parse(raw);
             return $.extend({}, DEFAULT_CONFIG, parsed);
         } catch (e) {
+            // If stored JSON was somehow corrupted, fall back gracefully to defaults.
             return $.extend({}, DEFAULT_CONFIG);
         }
     }
 
+    /**
+     * Escapes backslashes, double quotes, and newlines inside user-entered symbol strings
+     * so they cannot break out of the CSS `content: "..."` rule.
+     *
+     * @param {string} str Raw symbol or emoji string
+     * @return {string} CSS-safe escaped string
+     */
     function escapeCssContent(str) {
         return String(str || '')
             .replace(/\\/g, '\\\\')
@@ -87,10 +136,25 @@
             .replace(/\n/g, '');
     }
 
+    /**
+     * Validates that a color string is a standard 6-digit hex code (e.g., #FFE600)
+     * and normalizes it to uppercase. Returns the fallback if invalid.
+     *
+     * @param {string} color Candidate hex color string
+     * @param {string} fallback Safe default hex color
+     * @return {string} Validated uppercase hex color
+     */
     function sanitizeColor(color, fallback) {
         return /^#[0-9A-Fa-f]{6}$/.test(color) ? color.toUpperCase() : fallback;
     }
 
+    /**
+     * Converts a 6-digit hex color string into an { r, g, b } object (0-255 per channel).
+     * Used to populate the R, G, and B numeric inputs in the color picker popover.
+     *
+     * @param {string} hex 6-digit hex color string
+     * @return {Object} Object containing integer r, g, and b properties
+     */
     function hexToRgb(hex) {
         var clean = sanitizeColor(hex, '#FFFFFF').slice(1);
         var num = parseInt(clean, 16);
@@ -101,6 +165,15 @@
         };
     }
 
+    /**
+     * Converts individual R, G, and B channel values (0-255) into a 6-digit uppercase hex string.
+     * Clamps out-of-range numbers safely to [0, 255].
+     *
+     * @param {number|string} r Red channel (0-255)
+     * @param {number|string} g Green channel (0-255)
+     * @param {number|string} b Blue channel (0-255)
+     * @return {string} Formatted hex color string (e.g., "#3366CC")
+     */
     function rgbToHex(r, g, b) {
         var clamp = function (v) {
             var n = Math.max(0, Math.min(255, Math.round(Number(v) || 0)));
@@ -109,6 +182,13 @@
         return '#' + clamp(r) + clamp(g) + clamp(b);
     }
 
+    /**
+     * Converts a 6-digit hex color into HSV (Hue 0-360, Saturation 0-1, Value/Brightness 0-1).
+     * Drives the 2D saturation/brightness cursor position and the rainbow hue slider.
+     *
+     * @param {string} hex 6-digit hex color string
+     * @return {Object} Object containing h, s, and v properties
+     */
     function hexToHsv(hex) {
         var rgb = hexToRgb(hex);
         var r = rgb.r / 255;
@@ -134,6 +214,15 @@
         return { h: h * 360, s: s, v: v };
     }
 
+    /**
+     * Converts HSV coordinates back into a 6-digit uppercase hex color string.
+     * Called when the user clicks/drags inside the 2D gradient square or moves the hue slider.
+     *
+     * @param {number} h Hue (0-360)
+     * @param {number} s Saturation (0-1)
+     * @param {number} v Value/Brightness (0-1)
+     * @return {string} Formatted hex color string
+     */
     function hsvToHex(h, s, v) {
         var c = v * s;
         var x = c * (1 - Math.abs(((h / 60) % 2) - 1));
@@ -150,6 +239,38 @@
         return rgbToHex((r + m) * 255, (g + m) * 255, (b + m) * 255);
     }
 
+    /**
+     * Detects whether the user's current Wikipedia interface is in dark mode or light mode
+     * so the Live Preview box automatically opens on a matching background.
+     * Supports Vector 2022 explicit night mode, OS-synced night mode, and the Dark Mode gadget.
+     *
+     * @return {string} 'dark' or 'light'
+     */
+    function detectPreferredTheme() {
+        var htmlEl = document.documentElement;
+        if (
+            htmlEl.classList.contains('skin-theme-clientpref-night') ||
+            htmlEl.classList.contains('client-darkmode')
+        ) {
+            return 'dark';
+        }
+        if (
+            htmlEl.classList.contains('skin-theme-clientpref-os') &&
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches
+        ) {
+            return 'dark';
+        }
+        return 'light';
+    }
+
+    /**
+     * Generates the CSS rules for the Watchlist read/unread indicators and writes them
+     * into a dedicated <style id="wl-indicators-style"> element in the document <head>.
+     * Runs once on page load and is only re-run when the user clicks "Save".
+     *
+     * @param {Object} config Configuration object containing symbol, color, size, and weight
+     */
     function applyStylesToWatchlist(config) {
         var unreadSym = escapeCssContent(config.unreadSymbol);
         var readSym = escapeCssContent(config.readSymbol);
@@ -161,6 +282,7 @@
         var readWeight = config.readWeight === 'bold' ? 'bold' : 'normal';
 
         var css = [
+            '/* Strip MediaWiki default circle border/background from the RCFilters highlight dot */',
             '.mw-special-Watchlist .mw-rcfilters-ui-highlights-color-none {',
             '    background-color: transparent !important;',
             '    border: none !important;',
@@ -169,6 +291,7 @@
             '    height: auto !important;',
             '    line-height: 1 !important;',
             '}',
+            '/* Unread watchlist rows (edited since user last visited) */',
             '.mw-special-Watchlist .mw-changeslist-watchedunseen .mw-rcfilters-ui-highlights-color-none::before,',
             '.mw-special-Watchlist .mw-changeslist-line-watched .mw-rcfilters-ui-highlights-color-none::before {',
             '    content: "' + unreadSym + '";',
@@ -176,6 +299,7 @@
             '    font-weight: ' + unreadWeight + ';',
             '    font-size: ' + unreadSize + 'em;',
             '}',
+            '/* Already-read watchlist rows */',
             '.mw-special-Watchlist .mw-changeslist-line-not-watched .mw-rcfilters-ui-highlights-color-none::before {',
             '    content: "' + readSym + '";',
             '    color: ' + readColor + ';',
@@ -184,6 +308,7 @@
             '}'
         ].join('\n');
 
+        // Reuse the existing style tag if present; otherwise create and append it to <head>.
         var $styleTag = $('#wl-indicators-style');
         if (!$styleTag.length) {
             $styleTag = el('style').attr('id', 'wl-indicators-style').appendTo('head');
@@ -191,6 +316,12 @@
         $styleTag.text(css);
     }
 
+    /**
+     * Injects structural helper CSS for the OOUI settings modal:
+     * - Centers numbers inside the Size input boxes.
+     * - Compacts the Size label column so Size + Weight fit on one row without horizontal scroll.
+     * - Styles the rainbow hue slider track and removes extra padding around the pinned footer.
+     */
     function injectDialogHelperCss() {
         if ($('#wl-indicators-dialog-css').length) {
             return;
@@ -226,14 +357,14 @@
             '    border-radius: 3px;',
             '    border: 1px solid var(--border-color-base, #a2a9b1);',
             '    background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);',
-            '    outline: none;',
             '    cursor: pointer;',
             '    margin: 0;',
+            '    padding: 0;',
             '}',
             '.wl-hue-slider::-webkit-slider-thumb {',
             '    -webkit-appearance: none;',
             '    appearance: none;',
-            '    width: 10px;',
+            '    width: 12px;',
             '    height: 16px;',
             '    border-radius: 2px;',
             '    background: #ffffff;',
@@ -242,7 +373,7 @@
             '    cursor: pointer;',
             '}',
             '.wl-hue-slider::-moz-range-thumb {',
-            '    width: 10px;',
+            '    width: 12px;',
             '    height: 16px;',
             '    border-radius: 2px;',
             '    background: #ffffff;',
@@ -254,6 +385,12 @@
         el('style').attr('id', 'wl-indicators-dialog-css').text(dialogCss).appendTo('head');
     }
 
+    /**
+     * Reads the computed font-size, font-family, and line-height from an actual Watchlist row
+     * on the page so the Live Preview box renders at an exact 1:1 visual scale.
+     *
+     * @return {Object} Object with fontSize, fontFamily, and lineHeight CSS strings
+     */
     function getWatchlistFontMetrics() {
         var $sample = $('.mw-special-Watchlist .mw-changeslist-line, .mw-special-Watchlist .mw-enhanced-rc').first();
         if ($sample.length) {
@@ -270,8 +407,10 @@
         };
     }
 
+    // Apply saved indicator styles immediately on page load before OOUI finishes loading.
     applyStylesToWatchlist(getSavedConfig());
 
+    // Load MediaWiki API utilities and OOUI dialog/widget libraries asynchronously.
     mw.loader.using([
         'mediawiki.api',
         'mediawiki.util',
@@ -280,6 +419,9 @@
         'oojs-ui-windows'
     ]).then(function () {
         injectDialogHelperCss();
+
+        // Tracks whichever color picker popover is currently open so clicking outside
+        // or opening the other color picker closes the previous one cleanly.
         var activePopover = null;
 
         function closeActivePopover() {
@@ -289,15 +431,32 @@
             }
         }
 
+        // Close any open color popover when the user clicks outside of it.
         $(document).on('mousedown.wlColorPopover', function (e) {
             if (activePopover && !$(e.target).closest('.wl-color-picker-wrap').length) {
                 closeActivePopover();
             }
         });
 
+        /**
+         * Creates a custom color-picker widget consisting of:
+         * 1. A clickable color swatch button + hex readout in the main form.
+         * 2. A theme-aware floating popover containing:
+         *    - Top row: "Quick colors" title + inline "Done" button.
+         *    - 3x12 grid of 36 preset color swatches.
+         *    - 2D saturation/brightness gradient square with draggable cursor.
+         *    - Rainbow hue slider + optional browser EyeDropper button.
+         *    - Bottom row: Synchronized HEX, R, G, and B inputs.
+         *
+         * @param {string} initialHex Initial 6-digit hex color
+         * @param {boolean} openUpward True to open the popover above the swatch button
+         * @param {Function} onChange Callback invoked whenever the selected color changes
+         * @return {Object} Controller object exposing $element, getValue(), and setValue()
+         */
         function createColorControl(initialHex, openUpward, onChange) {
             var currentHex = sanitizeColor(initialHex, '#FFFFFF');
             var hsv = hexToHsv(currentHex);
+            // Default neutral grays to a warm yellow hue so the 2D gradient box stays colorful.
             if (hsv.s === 0) {
                 hsv.h = 48;
             }
@@ -309,6 +468,7 @@
                 gap: '8px'
             });
 
+            // Clickable color preview square shown in the main modal row.
             var $swatchBtn = el('button').attr('type', 'button').css({
                 width: '32px',
                 height: '28px',
@@ -319,6 +479,7 @@
                 padding: '0'
             });
 
+            // Monospace hex readout displayed next to the swatch button.
             var $hexLabel = el('span').css({
                 fontFamily: 'monospace',
                 fontSize: '0.9em',
@@ -326,6 +487,7 @@
                 color: 'var(--color-base, inherit)'
             }).text(currentHex);
 
+            // Floating popover container styled with MediaWiki Codex light/dark theme variables.
             var $popover = el('div').css({
                 display: 'none',
                 position: 'absolute',
@@ -340,12 +502,14 @@
                 boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)'
             });
 
+            // Position the popover either above (Already Read) or below (Unread) the swatch button.
             if (openUpward) {
                 $popover.css('bottom', '34px');
             } else {
                 $popover.css('top', '34px');
             }
 
+            // Popover header: "Quick colors" on the left, compact "Done" button on the right.
             var $popHeader = el('div').css({
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -377,6 +541,7 @@
 
             $popHeader.append($popTitle, $doneBtn);
 
+            // 3x12 grid of 36 quick-pick color swatches.
             var $grid = el('div').css({
                 display: 'grid',
                 gridTemplateColumns: 'repeat(12, 1fr)',
@@ -396,19 +561,21 @@
                     cursor: 'pointer'
                 }).on('click', function (e) {
                     e.stopPropagation();
+                    // Apply swatch color immediately while leaving the popover open.
                     setColor(hex, true);
                 });
                 swatchEls.push({ hex: hex, $el: $cell });
                 $grid.append($cell);
             });
 
+            // 2D Saturation (left-to-right) and Brightness/Value (top-to-bottom) gradient box.
             var $svBox = el('div').css({
                 position: 'relative',
                 width: '100%',
-                height: '88px',
+                height: '82px',
                 borderRadius: '3px',
                 border: '1px solid var(--border-color-base, #a2a9b1)',
-                marginBottom: '8px',
+                marginBottom: '6px',
                 cursor: 'crosshair',
                 backgroundColor: hsvToHex(hsv.h, 1, 1)
             });
@@ -438,6 +605,7 @@
 
             $svBox.append($whiteGrad, $blackGrad, $cursor);
 
+            // Converts mouse coordinates inside the 2D gradient box into saturation/value updates.
             function handleSvDrag(clientX, clientY) {
                 var rect = $svBox[0].getBoundingClientRect();
                 var x = Math.max(0, Math.min(rect.width, clientX - rect.left));
@@ -457,7 +625,8 @@
                 });
             });
 
-            var $sliderRow = el('div').css({
+            // Middle control row: Rainbow Hue Slider + optional screen EyeDropper button.
+            var $hueRow = el('div').css({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
@@ -471,46 +640,44 @@
                 .attr('max', '360')
                 .val(Math.round(hsv.h))
                 .on('input change', function () {
-                    hsv.h = parseFloat($(this).val()) || 0;
-                    if (hsv.s === 0) {
-                        hsv.s = 1;
-                    }
-                    if (hsv.v === 0) {
-                        hsv.v = 1;
-                    }
+                    hsv.h = Number($(this).val()) % 360;
                     setColor(hsvToHex(hsv.h, hsv.s, hsv.v), false);
                 });
 
-            $sliderRow.append($hueSlider);
+            $hueRow.append($hueSlider);
 
+            // Only render the screen eyedropper button if the user's browser supports EyeDropper API.
             if (typeof window.EyeDropper === 'function') {
-                var $eyeDropperBtn = el('button')
+                var $eyeBtn = el('button')
                     .attr('type', 'button')
                     .attr('title', 'Pick color from screen')
                     .css({
-                        flexShrink: '0',
-                        padding: '2px 6px',
+                        padding: '1px 5px',
+                        fontSize: '0.85em',
+                        lineHeight: '1.2',
                         border: '1px solid var(--border-color-base, #a2a9b1)',
                         borderRadius: '2px',
                         backgroundColor: 'var(--background-color-interactive, #f8f9fa)',
                         color: 'var(--color-base, #202122)',
                         cursor: 'pointer',
-                        fontSize: '0.85em',
-                        lineHeight: '1.2'
+                        flexShrink: '0'
                     })
                     .text('💧')
                     .on('click', function (e) {
                         e.stopPropagation();
-                        var dropper = new window.EyeDropper();
-                        dropper.open().then(function (result) {
+                        var eyeDropper = new window.EyeDropper();
+                        eyeDropper.open().then(function (result) {
                             if (result && result.sRGBHex) {
                                 setColor(result.sRGBHex.toUpperCase(), true);
                             }
-                        }).catch(function () {});
+                        }).catch(function () {
+                            // User pressed Escape to cancel screen sampling; ignore safely.
+                        });
                     });
-                $sliderRow.append($eyeDropperBtn);
+                $hueRow.append($eyeBtn);
             }
 
+            // Bottom row: Synchronized HEX, R, G, and B text inputs.
             var $inputsRow = el('div').css({
                 display: 'grid',
                 gridTemplateColumns: '1.8fr 1fr 1fr 1fr',
@@ -546,6 +713,7 @@
 
             $inputsRow.append(hexField.$col, rField.$col, gField.$col, bField.$col);
 
+            // Update color when user types a valid 6-digit hex code.
             hexField.$inp.on('change input', function () {
                 var val = $(this).val().trim();
                 if (val.charAt(0) !== '#') {
@@ -556,6 +724,7 @@
                 }
             });
 
+            // Update color when user edits any of the R, G, or B channel fields.
             function handleRgbChange() {
                 var hex = rgbToHex(rField.$inp.val(), gField.$inp.val(), bField.$inp.val());
                 setColor(hex, true);
@@ -565,6 +734,7 @@
             gField.$inp.on('change', handleRgbChange);
             bField.$inp.on('change', handleRgbChange);
 
+            // Synchronizes all visual indicators inside the popover (swatch outline, cursor, inputs).
             function updateUiVisuals() {
                 $swatchBtn.css('backgroundColor', currentHex);
                 $hexLabel.text(currentHex);
@@ -583,10 +753,14 @@
                 });
 
                 swatchEls.forEach(function (item) {
-                    item.$el.css('outline', item.hex === currentHex ? '2px solid var(--color-progressive, #3366cc)' : 'none');
+                    item.$el.css(
+                        'outline',
+                        item.hex === currentHex ? '2px solid var(--color-progressive, #3366cc)' : 'none'
+                    );
                 });
             }
 
+            // Central setter for updating the active color and notifying the parent dialog.
             function setColor(newHex, recalcHsv) {
                 currentHex = sanitizeColor(newHex, currentHex);
                 if (recalcHsv) {
@@ -603,6 +777,7 @@
                 }
             }
 
+            // Toggle popover open/closed when clicking the color swatch button.
             $swatchBtn.on('click', function (e) {
                 e.stopPropagation();
                 var isVisible = $popover.is(':visible');
@@ -613,7 +788,7 @@
                 }
             });
 
-            $popover.append($popHeader, $grid, $svBox, $sliderRow, $inputsRow);
+            $popover.append($popHeader, $grid, $svBox, $hueRow, $inputsRow);
             $wrap.append($swatchBtn, $hexLabel, $popover);
             updateUiVisuals();
 
@@ -635,6 +810,14 @@
             };
         }
 
+        /**
+         * Custom OOUI ProcessDialog subclass that hosts the Watchlist indicator configurator.
+         *
+         * @class WatchlistIndicatorDialog
+         * @extends OO.ui.ProcessDialog
+         * @constructor
+         * @param {Object} config Dialog initialization options
+         */
         function WatchlistIndicatorDialog(config) {
             WatchlistIndicatorDialog.super.call(this, config);
         }
@@ -642,8 +825,12 @@
 
         WatchlistIndicatorDialog.static.name = 'watchlistIndicatorDialog';
         WatchlistIndicatorDialog.static.title = 'Customize Watchlist Indicators';
+        // Leave default OOUI header/footer actions empty because we render a custom pinned footer bar.
         WatchlistIndicatorDialog.static.actions = [];
 
+        /**
+         * Initializes all OOUI form fields, the Live Preview box, and the pinned bottom footer bar.
+         */
         WatchlistIndicatorDialog.prototype.initialize = function () {
             WatchlistIndicatorDialog.super.prototype.initialize.apply(this, arguments);
 
@@ -651,11 +838,16 @@
             var current = getSavedConfig();
             var metrics = getWatchlistFontMetrics();
 
+            // Scrollable main container for form controls and the Live Preview box.
             this.panel = new OO.ui.PanelLayout({
                 padded: true,
                 expanded: false
             });
 
+            /**
+             * Builds a complete fieldset of controls (Symbol preset, Custom symbol, Color picker,
+             * and single-line Size + Weight) for either the Unread or Already-Read section.
+             */
             function createSectionControls(prefix, initial, openColorUpward) {
                 var isPreset = SYMBOL_PRESETS.some(function (item) {
                     return item.data !== 'CUSTOM' && item.data === initial.symbol;
@@ -676,6 +868,7 @@
                     self.updatePreview();
                 });
 
+                // Numeric stepper input for symbol font-size in em units.
                 var sizeInput = new OO.ui.NumberInputWidget({
                     value: cleanSize(initial.size, 1.0),
                     min: 0.5,
@@ -687,6 +880,7 @@
                     minWidth: '0'
                 });
 
+                // Font weight selector ("Normal" vs "Bold") placed on the same row as Size.
                 var weightDropdown = new OO.ui.DropdownInputWidget({
                     options: [
                         { data: 'normal', label: 'Normal' },
@@ -699,6 +893,7 @@
                     width: '110px'
                 });
 
+                // Two-way sync between Symbol Preset dropdown and Custom Symbol text box.
                 dropdown.on('change', function (val) {
                     if (val !== 'CUSTOM') {
                         symbolInput.setValue(val);
@@ -714,6 +909,7 @@
                     self.updatePreview();
                 });
 
+                // Clean floating-point drift on Size change and refresh the Live Preview.
                 sizeInput.on('change', function (val) {
                     var cleaned = cleanSize(val, 1.0);
                     if (String(cleaned) !== String(val)) {
@@ -727,6 +923,7 @@
                     self.updatePreview();
                 });
 
+                // Combine Size input and Weight dropdown into a single horizontal flex row.
                 var $sizeWeightRow = el('div').css({
                     display: 'flex',
                     alignItems: 'center',
@@ -773,6 +970,7 @@
                 };
             }
 
+            // Build Unread section (color picker opens downward) and Already Read section (opens upward).
             this.unreadControls = createSectionControls('unread', {
                 symbol: current.unreadSymbol,
                 color: current.unreadColor,
@@ -787,6 +985,8 @@
                 weight: current.readWeight
             }, true);
 
+            // --- LIVE PREVIEW BOX ---
+            // Automatically initialize preview theme to match user's active Wikipedia skin theme.
             this.previewTheme = detectPreferredTheme();
 
             this.$previewBox = el('div').css({
@@ -807,11 +1007,13 @@
                 fontSize: '0.88em'
             });
 
+            // Header title with bold "Live Preview", three spaces, and unbolded note.
             var $previewTitleWrap = el('span').append(
                 el('strong').text('Live Preview'),
                 el('span').css('white-space', 'pre').text('   (Watchlist updates after saving)')
             );
 
+            // Button to toggle preview background between Dark and Light modes.
             this.$themeToggleBtn = el('button').attr('type', 'button').css({
                 padding: '3px 9px',
                 borderRadius: '2px',
@@ -831,6 +1033,7 @@
 
             $previewHeader.append($previewTitleWrap, this.$themeToggleBtn);
 
+            // Sample Unread watchlist line inside the Live Preview box.
             this.$previewUnreadSym = el('span').css({
                 display: 'inline-block',
                 width: '1.4em',
@@ -847,6 +1050,7 @@
                 el('span').css('opacity', '0.8').text(' (diff | hist) . . (+42) . . EditorName')
             );
 
+            // Sample Already-Read watchlist line inside the Live Preview box.
             this.$previewReadSym = el('span').css({
                 display: 'inline-block',
                 width: '1.4em',
@@ -865,6 +1069,9 @@
 
             this.$previewBox.append($previewHeader, $unreadRow, $readRow);
 
+            // --- PINNED BOTTOM FOOTER BAR ---
+            // Anchored inside OOUI's $foot container with zero outer padding so buttons sit flush
+            // at the bottom-left and bottom-right edges of the modal frame.
             var $footerBar = el('div').addClass('wl-footer-bar').css({
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -875,6 +1082,7 @@
                 backgroundColor: 'var(--background-color-interactive-subtle, #f8f9fa)'
             });
 
+            // Left button: Reset all fields back to DEFAULT_CONFIG.
             var resetBtn = new OO.ui.ButtonWidget({
                 label: 'Reset defaults',
                 flags: ['destructive']
@@ -884,6 +1092,7 @@
                 self.setFormValues(DEFAULT_CONFIG);
             });
 
+            // Right text link: Bold "Cancel" link that discards unsaved changes and closes modal.
             var $cancelLink = el('a').attr('href', '#').css({
                 marginRight: '12px',
                 fontSize: '0.95em',
@@ -897,6 +1106,7 @@
                 self.close({ action: 'cancel' });
             });
 
+            // Far-right primary button: Persists settings to user preferences and updates live page.
             var saveBtn = new OO.ui.ButtonWidget({
                 label: 'Save',
                 flags: ['primary', 'progressive']
@@ -926,6 +1136,7 @@
 
             $footerBar.append(resetBtn.$element, $rightActions);
 
+            // Assemble all sections inside the dialog body and pin the footer bar to $foot.
             this.panel.$element.append(
                 this.unreadControls.fieldset.$element,
                 el('hr').css({ margin: '12px 0', opacity: '0.25' }),
@@ -939,10 +1150,21 @@
             this.updatePreview();
         };
 
+        /**
+         * Calculates the modal body height (+15px buffer) so all fields and the Live Preview
+         * fit without triggering a vertical scrollbar.
+         *
+         * @return {number} Height in pixels
+         */
         WatchlistIndicatorDialog.prototype.getBodyHeight = function () {
             return (this.panel.$element.outerHeight(true) || 460) + 15;
         };
 
+        /**
+         * Collects all current values from the dialog's form controls into a config object.
+         *
+         * @return {Object} Draft configuration object
+         */
         WatchlistIndicatorDialog.prototype.getFormValues = function () {
             return {
                 unreadSymbol: this.unreadControls.symbolInput.getValue() || DEFAULT_CONFIG.unreadSymbol,
@@ -956,6 +1178,11 @@
             };
         };
 
+        /**
+         * Populates all form controls with a given configuration object and refreshes the preview.
+         *
+         * @param {Object} cfg Configuration object to load into the UI
+         */
         WatchlistIndicatorDialog.prototype.setFormValues = function (cfg) {
             if (!this.unreadControls || !this.readControls) {
                 return;
@@ -973,6 +1200,10 @@
             this.updatePreview();
         };
 
+        /**
+         * Updates ONLY the Live Preview box inside the dialog to reflect current draft settings.
+         * Leaves the underlying Special:Watchlist page completely untouched until "Save" is clicked.
+         */
         WatchlistIndicatorDialog.prototype.updatePreview = function () {
             if (!this.$previewBox) {
                 return;
@@ -980,12 +1211,14 @@
             var draft = this.getFormValues();
             var isDark = this.previewTheme === 'dark';
 
+            // Update preview box background, text, and border colors for Dark vs. Light mode.
             this.$previewBox.css({
                 backgroundColor: isDark ? '#101418' : '#ffffff',
                 color: isDark ? '#eaecf0' : '#202122',
                 borderColor: isDark ? '#54595d' : '#a2a9b1'
             });
 
+            // Style the theme toggle button with inverse high-contrast colors.
             if (isDark) {
                 this.$themeToggleBtn.css({
                     backgroundColor: '#ffffff',
@@ -1004,6 +1237,7 @@
             this.$previewUnreadTitle.css({ color: linkColor, fontWeight: 'normal' });
             this.$previewReadTitle.css({ color: linkColor, fontWeight: 'normal' });
 
+            // Apply draft Unread styles to the preview indicator.
             this.$previewUnreadSym
                 .text(draft.unreadSymbol)
                 .css({
@@ -1012,6 +1246,7 @@
                     fontSize: draft.unreadSize + 'em'
                 });
 
+            // Apply draft Already-Read styles to the preview indicator.
             this.$previewReadSym
                 .text(draft.readSymbol)
                 .css({
@@ -1021,6 +1256,7 @@
                 });
         };
 
+        // Create and attach an OOUI WindowManager to host the modal dialog.
         var windowManager = new OO.ui.WindowManager();
         $(document.body).append(windowManager.$element);
 
@@ -1029,6 +1265,10 @@
         });
         windowManager.addWindows([indicatorDialog]);
 
+        /**
+         * Opens the settings dialog, syncs the preview theme to the user's current skin theme,
+         * and loads the user's saved configuration.
+         */
         function openIndicatorDialog() {
             windowManager.openWindow(indicatorDialog).opening.then(function () {
                 indicatorDialog.previewTheme = detectPreferredTheme();
@@ -1041,11 +1281,14 @@
             });
         }
 
+        // --- TRIGGER LINK INJECTION ---
+        // Wait for DOM ready, then append "Customize indicators" to the Watchlist navigation tab bar.
         $(function () {
             var $clearLink = $('a[href*="Special:EditWatchlist/clear"]').first();
             var $clearLi = $clearLink.closest('li');
             var $tabList = $clearLi.parent('ul');
 
+            // Primary placement: Clone the "Clear watchlist" tab item so spacing and baseline match natively.
             if ($clearLi.length && $tabList.length && !$('#ca-wl-indicators').length) {
                 var $newLi = $clearLi.clone(false)
                     .attr('id', 'ca-wl-indicators')
@@ -1072,6 +1315,7 @@
                     $tabList.append($newLi);
                 }
             } else {
+                // Fallback placement if the skin does not render the standard EditWatchlist tab list.
                 var $toolLinks = $('.mw-watchlist-toollinks').first();
                 if ($toolLinks.length && !$('#ca-wl-indicators').length) {
                     var $link = el('a')
@@ -1086,6 +1330,7 @@
                 }
             }
 
+            // Secondary accessible trigger: Add a "Watchlist indicators" link to the page Tools menu.
             var portletLink = mw.util.addPortletLink(
                 'p-tb',
                 '#',

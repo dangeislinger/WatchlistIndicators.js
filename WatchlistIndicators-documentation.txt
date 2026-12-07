@@ -1,0 +1,43 @@
+{{Userscript
+| name        = WatchlistIndicators
+| author      = YourUsername
+| description = Adds an interactive settings dialog to customize the read and unread indicator symbols, colors, sizes, and font weights on the modern Watchlist.
+| status      = Active
+| updated     = {{subst:CURRENTMONTHNAME}} {{subst:CURRENTDAY}}, {{subst:CURRENTYEAR}}
+| source      = User:YourUsername/WatchlistIndicators.js
+| skins       = Vector 2022, Vector, Monobook, Timeless
+| released    = {{subst:CURRENTMONTHNAME}} {{subst:CURRENTDAY}}, {{subst:CURRENTYEAR}}
+}}
+
+'''WatchlistIndicators''' is a user script that replaces the default white and grey dots on Wikipedia's modern [[Special:Watchlist|Watchlist]] (Structured Change Filters / RCFilters) with customizable symbols, emojis, colors, sizes, and font weights—especially helpful in dark mode where the default indicators can be low-contrast.
+
+== Features ==
+* '''Native Watchlist Tab Link:''' Adds a ''Customize indicators'' link directly to the Watchlist navigation tab bar (next to ''Clear watchlist''), plus a ''Watchlist indicators'' fallback link in the page's '''Tools''' menu.
+* '''Full Visual Customization:''' Choose from 13 built-in geometric presets (circles, triangles, diamonds, stars, checkmarks) or enter any custom Unicode symbol or emoji, alongside a custom color picker, font-size stepper (<code>em</code>), and weight selector (<code>normal</code> or <code>bold</code>) independently for unread and already-read entries.
+* '''Built-in Color Picker Popover:''' Includes a 36-color quick-pick swatch grid, a 2D saturation/brightness gradient box with a rainbow hue slider, a screen eyedropper tool (in supported browsers), and synchronized HEX/R/G/B inputs—automatically styled to match your light or dark theme.
+* '''Isolated Live Preview:''' Preview your changes inside the modal at 1:1 Watchlist scale on both '''Dark''' and '''Light''' backgrounds (automatically matching your active theme on open). Your actual Watchlist page remains untouched until you click '''Save'''.
+* '''Clean Preference Storage:''' Saves your configuration directly to your MediaWiki user preferences (<code>userjs-watchlist-indicators</code>) so you never have to manually edit CSS files.
+
+== Installation ==
+# Copy the following line:
+#: <code><nowiki>{{subst:lusc|User:YourUsername/WatchlistIndicators.js}}</nowiki></code>
+#: ''(Alternatively, use <code><nowiki>importScript( 'User:YourUsername/WatchlistIndicators.js' );</nowiki></code>)''
+# Paste it into your [[Special:MyPage/common.js|common.js]] page (or your skin-specific JS page such as [[Special:MyPage/vector-2022.js|vector-2022.js]]).
+# Save the page and perform a [[Wikipedia:Bypass your cache|hard refresh]] (<code>Ctrl+Shift+R</code> on Windows/Linux, or <code>Cmd+Shift+R</code> on Mac).
+
+== Usage ==
+# Visit [[Special:Watchlist]].
+# Click '''Customize indicators''' at the end of the top Watchlist navigation tabs (next to ''Clear watchlist''), or click '''Watchlist indicators''' in the '''Tools''' menu.
+# Adjust the symbol, color, size, and font weight for '''Unread Changes''' and '''Already Read''' rows while checking the '''Live Preview''' box at the bottom of the form.
+# Click '''Save''' in the bottom-right corner to apply your settings to the Watchlist, '''Cancel''' to discard unsaved edits, or '''Reset defaults''' to restore the default circle indicators.
+
+== Compatibility Notes ==
+* Designed for Wikipedia's modern Watchlist interface (with ''Use non-JavaScript interface'' disabled in [[Special:Preferences#mw-prefsection-watchlist|Watchlist preferences]]).
+* If you previously added manual CSS rules targeting <code>.mw-rcfilters-ui-highlights-color-none</code> to your [[Special:MyPage/common.css|common.css]], remove them so they do not override this script's settings.
+
+== See also ==
+* [[Wikipedia:User scripts/List#Watchlist]]
+* [[Wikipedia:Customizing watchlists]]
+* [[MediaWiki:Gadget-WatchlistGreenIndicators.css]]
+
+[[Category:Wikipedia scripts]]

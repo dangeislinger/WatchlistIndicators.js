@@ -53,10 +53,13 @@ Defaults depend on the user's active Wikipedia light/dark mode (detected the sam
 
 ## 4. Watchlist Trigger Link Placement
 * **Primary Location:** Append a **Customize indicators** link (`#ca-wl-indicators`) directly at the end of the horizontal Watchlist navigation tab bar alongside *View watchlist*, *Edit watchlist*, *Manage labels*, *Edit raw watchlist*, and *Clear watchlist* (cloning the adjacent `<li>` / inner `<span>` structure so vertical alignment and spacing match natively).
+* **Fallback Location:** If the standard tab list cannot be found (e.g., the skin does not render the *Clear watchlist* tab), append the link (`#ca-wl-indicators`, preceded by ` | `) to the first `.mw-watchlist-toollinks` element instead.
+* **Secondary Location:** Always add a **Watchlist indicators** link (`#t-wl-indicators`) to the page's **Tools** menu (`p-tb`) via `mw.util.addPortletLink()`, which opens the same dialog.
 
 ---
 
 ## 5. OOUI Modal Dialog Layout (`WatchlistIndicatorDialog`)
+* **Title & Size:** Dialog title is **`Customize Watchlist Indicators`**; the OOUI window size is `medium`.
 * **Modal Sizing:** Sized tall enough (`+15px` extra body height) so all form fields, the Live Preview box, and the bottom footer bar fit without vertical or horizontal scrolling.
 * **Top-to-Bottom Section Order:**
   1. **Unread Changes Section** (`Unread Changes (Edited since last visit)`)
@@ -67,7 +70,7 @@ Defaults depend on the user's active Wikipedia light/dark mode (detected the sam
 
 ### 5.1 Per-Section Form Controls (Unread & Already Read)
 1. **Symbol Preset Dropdown:** Curated list of geometric symbols (`●`, `○`, `▵`, `▴`, `△`, `▲`, `◆`, `◇`, `★`, `☆`, `▶`, `▷`, `✓`) plus a `Custom character / emoji...` option.
-2. **Custom Symbol Text Input:** Synchronized two-way with the preset dropdown (supports any Unicode symbol or emoji).
+2. **Custom Symbol Text Input:** Synchronized two-way with the preset dropdown (supports any Unicode symbol or emoji). **Limited to exactly 1 character**: longer typed or pasted input is trimmed to its first visible character (grapheme cluster, so multi-part emoji such as flags count as one). The limit is enforced in script rather than with a native `maxlength`, which would break emoji.
 3. **Color Control:**
    * Displays only a single clickable **color swatch button** and synchronized **hex text readout** in the main modal (no swatch grid visible until clicked).
    * Clicking the color swatch opens a floating **popover sub-window** styled with MediaWiki's theme-aware light/dark mode variables:
@@ -75,15 +78,17 @@ Defaults depend on the user's active Wikipedia light/dark mode (detected the sam
      * **Already Read picker direction:** Opens upward above its swatch button so it stays within the modal/viewport without forcing scrolling.
      * **Popover Top Row:** `Quick colors` label on the left and a compact **Done** button on the right on the exact same line (without increasing line height).
      * **Popover Swatch Grid:** 36 common colors arranged in **3 rows × 12 columns** (compact half-width swatches). Clicking a swatch updates the color immediately and keeps the popover open.
-     * **Popover Gradient Picker:** Embedded inline **2D saturation/brightness gradient square** directly below the swatch grid (no rainbow hue slider and no screen eyedropper button).
+     * **Popover Gradient Picker:** Embedded inline **2D saturation/brightness gradient square** directly below the swatch grid.
+     * **Popover Hue Row:** A **rainbow hue slider** (0–360) directly below the gradient square, which sets the hue shown in the gradient. If the browser supports the `EyeDropper` API, a compact **💧 eyedropper button** (tooltip `Pick color from screen`) sits on the right of the same row and sets the color from any pixel on screen; the button is omitted when the API is unavailable.
      * **Popover Bottom Row:** Synchronized **HEX**, **R**, **G**, and **B** inputs.
 4. **Size & Weight Row (Single Horizontal Line):**
    * **Row Alignment:** Label column compacted (`24%` width) so the **Size (`em`)** field utilizes the horizontal space cleanly and the **Weight** dropdown aligns flush with the right edge of the other fields without triggering horizontal scrolling.
    * **Size (`em`) Input:** `OO.ui.NumberInputWidget` (`min: 0.5`, `max: 2.5`, `step: 0.05`) with **centered text alignment** inside the numeric input box, rounded to 2 decimal places (`Math.round(val * 100) / 100`) to prevent floating-point drift.
-   * **Weight Dropdown:** `Normal` / `Bold` placed on the same line immediately beside the Size input.
+   * **Weight Dropdown:** `Normal` / `Bold` placed on the same line immediately beside the Size input, preceded by a small **`Weight:`** text label between the two controls.
 
 ### 5.2 Live Preview Box (Below Form Fields)
 * **Header Line:** Bold **`Live Preview`**, followed by **three spaces** (`   `), followed by unbolded **`(Watchlist updates after saving)`** on the left, and the theme toggle button on the right.
+* **Initial Preview Theme:** Each time the dialog opens, the preview starts on the background matching the user's active Wikipedia theme (dark or light, detected as in Section 3), and the toggle button then switches it independently of the site theme.
 * **Theme Toggle Button:**
   * When previewing **Dark Mode**: Label reads `Preview on Light BG`, styled with a **white fill (`#FFFFFF`)** and **black text (`#000000`)**.
   * When previewing **Light Mode**: Label reads `Preview on Dark BG`, styled with a **black fill (`#000000`)** and **white text (`#FFFFFF`)**.

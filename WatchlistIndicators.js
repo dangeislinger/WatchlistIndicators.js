@@ -126,6 +126,29 @@
     }
 
     /**
+     * Returns only the first visible character (grapheme cluster) of a string.
+     * Used to cap the Custom symbol input at exactly 1 character. A native maxlength="1"
+     * would break emoji (which occupy 2+ UTF-16 code units), so the limit is enforced here
+     * instead. Uses Intl.Segmenter where available so multi-part emoji (flags, skin tones,
+     * joined sequences) count as one character; otherwise falls back to a code-point split.
+     *
+     * @param {string} str Raw text typed or pasted into the symbol input
+     * @return {string} The first character, or an empty string if the input is empty
+     */
+    function firstGlyph(str) {
+        var text = String(str || '');
+        if (!text) {
+            return '';
+        }
+        if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+            var first = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+                .segment(text)[Symbol.iterator]().next();
+            return first.done ? '' : first.value.segment;
+        }
+        return Array.from(text)[0] || '';
+    }
+
+    /**
      * Retrieves the user's saved configuration JSON from MediaWiki's client-side user options
      * and merges it with getDefaultConfig() so any missing or newly added properties have safe defaults.
      *
@@ -883,7 +906,6 @@
 
                 var symbolInput = new OO.ui.TextInputWidget({
                     value: initial.symbol,
-                    maxLength: 4,
                     placeholder: 'Symbol or emoji'
                 });
 
@@ -925,6 +947,12 @@
                 });
 
                 symbolInput.on('change', function (val) {
+                    // Cap the custom symbol at 1 character; re-entering via setValue re-runs this handler.
+                    var trimmed = firstGlyph(val);
+                    if (trimmed !== val) {
+                        symbolInput.setValue(trimmed);
+                        return;
+                    }
                     var matched = SYMBOL_PRESETS.some(function (item) {
                         return item.data !== 'CUSTOM' && item.data === val;
                     });

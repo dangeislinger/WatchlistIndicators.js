@@ -5,10 +5,13 @@
  * on Wikipedia's modern Watchlist (RCFilters) via an interactive OOUI settings dialog.
  *
  * Features:
- * - Adds a "Customize indicators" link to the Watchlist action bar (plus a Tools menu fallback).
- * - Opens an OOUI modal dialog to pick symbols, colors (36-swatch grid + native picker + hex),
- *   exact step sizes, and font weights.
- * - Includes an isolated Dark/Light live preview box matching the exact font scaling of Special:Watchlist.
+ * - Appends a "Customize indicators" link inline at the end of the Watchlist action links row
+ *   ("View relevant changes | Edit watchlist | Edit raw watchlist | Clear the watchlist | Customize indicators").
+ * - Opens an OOUI modal dialog to pick symbols, colors, sizes, and font weights.
+ * - Includes an isolated Dark/Light live preview box scaled identically to the live Watchlist.
+ * - Features a unified color picker popover/panel containing a 36-color one-click swatch grid
+ *   directly above the native gradient/eyedropper color selector and hex input.
+ * - Rounds size step increments to two decimal places to prevent floating-point drift.
  * - Leaves the live Watchlist untouched until the user clicks "Save".
  * - Persists settings to the user's MediaWiki preferences via mw.Api().saveOption().
  *
@@ -26,7 +29,7 @@
     }
 
     // Custom user preference key stored in MediaWiki's database.
-    // All custom user script options in MediaWiki must begin with "userjs-".
+    // All custom user script options in MediaWiki must start with "userjs-".
     var OPTION_KEY = 'userjs-watchlist-indicators';
 
     // Default configuration matching the dark-mode triangle setup.
@@ -59,25 +62,16 @@
         { data: 'CUSTOM', label: 'Custom character / emoji...' }
     ];
 
-    // 36 common colors (6 rows x 6 columns) for single-click selection.
-    // Includes dark-mode neons/pastels, classic light-mode tones, and neutrals.
+    // 36 common, high-contrast colors arranged in a 9x4 grid (reds/oranges, yellows/greens, cyans/blues, purples/neutrals).
     var COLOR_SWATCHES = [
-        // Row 1: Yellows, Golds & Oranges
-        '#FFE600', '#FFD700', '#FFEB3B', '#FFA500', '#FF7043', '#D97706',
-        // Row 2: Greens & Teals
-        '#4E8C62', '#36C96C', '#00E676', '#2E7D32', '#26A69A', '#00897B',
-        // Row 3: Blues & Cyans
-        '#00E5FF', '#40C4FF', '#5488FF', '#3366CC', '#1E88E5', '#5C6BC0',
-        // Row 4: Purples & Pinks
-        '#B388FF', '#AB47BC', '#8E24AA', '#FF4081', '#EC407A', '#F48FB1',
-        // Row 5: Reds & Corals
-        '#FF5252', '#EF5350', '#E53935', '#C62828', '#FF8A80', '#D84315',
-        // Row 6: Neutrals (White to Dark Grey)
-        '#FFFFFF', '#EAECF0', '#C8CCD1', '#A2A9B1', '#72777D', '#202122'
+        '#FF3B30', '#FF6B6B', '#FF9500', '#FFB340', '#FFE600', '#FFD700', '#D4E157', '#76FF03', '#36C96C',
+        '#4E8C62', '#2E7D32', '#00BFA5', '#00E5FF', '#40C4FF', '#3366CC', '#5488FF', '#88A3E8', '#3F51B5',
+        '#7C4DFF', '#B388FF', '#E040FB', '#FF4081', '#F48FB1', '#FFCCBC', '#D7CCC8', '#A1887F', '#795548',
+        '#FFFFFF', '#EAECF0', '#C8CCD1', '#A2A9B1', '#72777D', '#54595D', '#333333', '#101418', '#000000'
     ];
 
     /**
-     * Helper to create a jQuery-wrapped DOM element safely without HTML string literals.
+     * Helper to create a jQuery-wrapped DOM element safely without raw HTML string literals.
      *
      * @param {string} tagName HTML tag name (e.g., 'div', 'span', 'input')
      * @return {jQuery} Wrapped DOM element
@@ -87,19 +81,26 @@
     }
 
     /**
-     * Rounds a numeric size to 2 decimal places to eliminate IEEE 754 floating-point
-     * artifacts (such as 1.7000000000000002).
+     * Rounds size values to 2 decimal places and clamps to [0.5, 2.5] to prevent
+     * IEEE 754 binary floating-point artifacts (such as 1.7000000000000002).
      *
      * @param {number|string} val Raw numeric size
-     * @param {number} fallback Safe default size
-     * @return {number} Clean rounded number
+     * @param {number} fallback Default value if invalid
+     * @return {number} Clean 2-decimal number
      */
     function cleanSize( val, fallback ) {
         var num = parseFloat( val );
         if ( isNaN( num ) ) {
             return fallback;
         }
-        return Math.round( num * 100 ) / 100;
+        num = Math.round( num * 100 ) / 100;
+        if ( num < 0.5 ) {
+            return 0.5;
+        }
+        if ( num > 2.5 ) {
+            return 2.5;
+        }
+        return num;
     }
 
     /**
@@ -120,7 +121,6 @@
             merged.readSize = cleanSize( merged.readSize, DEFAULT_CONFIG.readSize );
             return merged;
         } catch ( e ) {
-            // If stored JSON is malformed, fall back cleanly to defaults.
             return $.extend( {}, DEFAULT_CONFIG );
         }
     }
@@ -144,10 +144,45 @@
      *
      * @param {string} color Candidate hex color
      * @param {string} fallback Safe default hex color
-     * @return {string} Validated hex color
+     * @return {string} Validated hex color (uppercase)
      */
     function sanitizeColor( color, fallback ) {
-        return /^#[0-9A-Fa-f]{6}$/.test( color ) ? color.toUpperCase() : fallback;
+        if ( typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test( color.trim() ) ) {
+            return color.trim().toUpperCase();
+        }
+        return fallback.toUpperCase();
+    }
+
+    /**
+     * Reads the computed font-size, font-family, and line-height directly from an
+     * existing Watchlist row so the modal preview matches the user's live Watchlist 1:1.
+     *
+     * @return {Object} Computed CSS font metrics
+     */
+    function getWatchlistFontMetrics() {
+        var $sampleLine = $( '.mw-changeslist-line, .mw-enhanced-rc' ).first();
+        if ( $sampleLine.length ) {
+            var computed = window.getComputedStyle( $sampleLine[ 0 ] );
+            return {
+                fontSize: computed.fontSize || '14px',
+                fontFamily: computed.fontFamily || 'sans-serif',
+                lineHeight: computed.lineHeight || '1.6'
+            };
+        }
+        var $container = $( '#mw-content-text' );
+        if ( $container.length ) {
+            var bodyComputed = window.getComputedStyle( $container[ 0 ] );
+            return {
+                fontSize: bodyComputed.fontSize || '14px',
+                fontFamily: bodyComputed.fontFamily || 'sans-serif',
+                lineHeight: bodyComputed.lineHeight || '1.6'
+            };
+        }
+        return {
+            fontSize: '14px',
+            fontFamily: 'sans-serif',
+            lineHeight: '1.6'
+        };
     }
 
     /**
@@ -250,29 +285,6 @@
         ];
 
         /**
-         * Reads the computed font-size and line-height of an actual Watchlist row
-         * on the page so the live preview matches the user's skin and preferences 1:1.
-         *
-         * @return {Object} Computed font metrics { fontSize, fontFamily, lineHeight }
-         */
-        function getWatchlistFontMetrics() {
-            var $sampleLine = $( '.mw-changeslist-line, .mw-enhanced-rc' ).first();
-            if ( $sampleLine.length ) {
-                return {
-                    fontSize: $sampleLine.css( 'font-size' ),
-                    fontFamily: $sampleLine.css( 'font-family' ),
-                    lineHeight: $sampleLine.css( 'line-height' )
-                };
-            }
-            // Fallback matching Vector 2022 content body font size (0.875rem = 14px)
-            return {
-                fontSize: '14px',
-                fontFamily: 'sans-serif',
-                lineHeight: '1.6'
-            };
-        }
-
-        /**
          * Builds all form controls, layout panels, and the isolated live preview box
          * inside the dialog body.
          */
@@ -281,7 +293,7 @@
 
             var self = this;
             var current = getSavedConfig();
-            var metrics = getWatchlistFontMetrics();
+            var wlMetrics = getWatchlistFontMetrics();
 
             // Main scrollable panel inside the modal.
             this.panel = new OO.ui.PanelLayout( {
@@ -289,7 +301,7 @@
                 expanded: false
             } );
 
-            // --- 1. LIVE PREVIEW BOX (Isolated inside dialog, 1:1 Watchlist font scale) ---
+            // --- 1. LIVE PREVIEW BOX (Isolated inside dialog, matched 1:1 to Watchlist font metrics) ---
             this.previewTheme = 'dark'; // Default preview background to dark mode
 
             this.$previewBox = el( 'div' ).css( {
@@ -297,9 +309,9 @@
                 borderRadius: '6px',
                 border: '1px solid #54595d',
                 marginBottom: '16px',
-                fontFamily: metrics.fontFamily,
-                fontSize: metrics.fontSize,
-                lineHeight: metrics.lineHeight
+                fontFamily: wlMetrics.fontFamily,
+                fontSize: wlMetrics.fontSize,
+                lineHeight: wlMetrics.lineHeight
             } );
 
             // Preview header with Dark / Light background switcher button.
@@ -308,11 +320,11 @@
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 marginBottom: '8px',
-                fontSize: '12px',
+                fontSize: '0.85em',
                 opacity: '0.9'
             } );
             $previewHeader.append(
-                el( 'strong' ).text( 'Live Preview (1:1 Watchlist scale — updates page after Save)' )
+                el( 'strong' ).text( 'Live Preview (Watchlist updates after saving)' )
             );
 
             this.themeToggleBtn = new OO.ui.ButtonWidget( {
@@ -331,7 +343,7 @@
             // Sample Unread Row inside preview box.
             this.$previewUnreadSym = el( 'span' ).css( {
                 display: 'inline-block',
-                width: '1.4em',
+                minWidth: '1.2em',
                 textAlign: 'center',
                 marginRight: '4px',
                 lineHeight: '1'
@@ -349,7 +361,7 @@
             // Sample Read Row inside preview box.
             this.$previewReadSym = el( 'span' ).css( {
                 display: 'inline-block',
-                width: '1.4em',
+                minWidth: '1.2em',
                 textAlign: 'center',
                 marginRight: '4px',
                 lineHeight: '1'
@@ -383,54 +395,73 @@
                     placeholder: 'Symbol or emoji'
                 } );
 
-                // Native HTML5 color picker + synced hex text input
+                // --- UNIFIED COLOR PICKER BOX ---
+                // Houses the 36-color swatch grid at the top, followed directly by
+                // the gradient/eyedropper native color selector + hex input row below.
+                var $colorPickerBox = el( 'div' ).css( {
+                    border: '1px solid #a2a9b1',
+                    borderRadius: '4px',
+                    padding: '8px',
+                    backgroundColor: 'rgba(128, 128, 128, 0.06)'
+                } );
+
+                // 36-Color Swatch Grid (9 columns x 4 rows) inside the color picker box
+                var $swatchGrid = el( 'div' ).css( {
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(9, 22px)',
+                    gap: '4px',
+                    marginBottom: '8px',
+                    paddingBottom: '8px',
+                    borderBottom: '1px solid rgba(162, 169, 177, 0.4)'
+                } );
+
+                var swatchButtons = [];
+
+                // Native HTML5 gradient/eyedropper color picker + synced hex text input
                 var $nativeColor = el( 'input' )
                     .attr( 'type', 'color' )
+                    .attr( 'title', 'Open custom gradient and eyedropper picker' )
                     .val( sanitizeColor( initial.color, '#FFFFFF' ) )
                     .css( {
-                        width: '38px',
+                        width: '40px',
                         height: '32px',
                         padding: '0',
                         border: '1px solid #a2a9b1',
                         borderRadius: '2px',
                         cursor: 'pointer',
-                        verticalAlign: 'middle'
+                        verticalAlign: 'middle',
+                        flexShrink: '0'
                     } );
 
                 var hexInput = new OO.ui.TextInputWidget( {
-                    value: initial.color,
+                    value: sanitizeColor( initial.color, '#FFFFFF' ),
                     maxLength: 7,
                     placeholder: '#FFE600'
                 } );
 
-                // Helper function to update color state from any color control (swatch, picker, or hex)
-                function setSectionColor( hex ) {
-                    var clean = sanitizeColor( hex, '#FFFFFF' );
-                    hexInput.setValue( clean );
-                    $nativeColor.val( clean );
-                    // Highlight matching swatch if present
-                    $swatchGrid.find( 'button' ).each( function () {
-                        var $btn = $( this );
-                        var isMatch = $btn.attr( 'data-color' ) === clean;
-                        $btn.css( 'outline', isMatch ? '2px solid #3366cc' : 'none' );
-                        $btn.css( 'outline-offset', isMatch ? '1px' : '0' );
+                // Highlights whichever swatch matches the current hex color
+                function syncSwatchSelection( hex ) {
+                    var normalized = ( hex || '' ).toUpperCase();
+                    swatchButtons.forEach( function ( item ) {
+                        if ( item.color === normalized ) {
+                            item.$btn.css( {
+                                outline: '2px solid #3366cc',
+                                outlineOffset: '1px',
+                                transform: 'scale(1.08)'
+                            } );
+                        } else {
+                            item.$btn.css( {
+                                outline: 'none',
+                                transform: 'none'
+                            } );
+                        }
                     } );
-                    self.updatePreview();
                 }
 
-                // 36-color swatch grid (6x6) placed ABOVE the native color picker & hex box
-                var $swatchGrid = el( 'div' ).css( {
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(12, 1fr)',
-                    gap: '4px',
-                    marginBottom: '8px',
-                    maxWidth: '320px'
-                } );
-
+                // Populate the 36 one-click color buttons inside the grid
                 COLOR_SWATCHES.forEach( function ( swatchHex ) {
-                    var $swatchBtn = el( 'button' )
+                    var $btn = el( 'button' )
                         .attr( 'type', 'button' )
-                        .attr( 'data-color', swatchHex )
                         .attr( 'title', swatchHex )
                         .attr( 'aria-label', 'Select color ' + swatchHex )
                         .css( {
@@ -438,18 +469,36 @@
                             height: '22px',
                             padding: '0',
                             backgroundColor: swatchHex,
-                            border: '1px solid #72777d',
+                            border: '1px solid rgba(128, 128, 128, 0.55)',
                             borderRadius: '3px',
                             cursor: 'pointer'
                         } )
                         .on( 'click', function ( e ) {
                             e.preventDefault();
-                            setSectionColor( swatchHex );
+                            $nativeColor.val( swatchHex );
+                            hexInput.setValue( swatchHex );
+                            syncSwatchSelection( swatchHex );
+                            self.updatePreview();
                         } );
-                    $swatchGrid.append( $swatchBtn );
+
+                    swatchButtons.push( { color: swatchHex, $btn: $btn } );
+                    $swatchGrid.append( $btn );
                 } );
 
-                // Size input in em units with clean rounding on change
+                // Gradient/eyedropper row directly below the swatches inside the picker box
+                var $customColorRow = el( 'div' ).css( {
+                    display: 'flex',
+                    gap: '8px',
+                    alignItems: 'center'
+                } ).append(
+                    $nativeColor,
+                    hexInput.$element
+                );
+
+                $colorPickerBox.append( $swatchGrid, $customColorRow );
+                syncSwatchSelection( initial.color );
+
+                // Size input in em units with clean 2-decimal rounding
                 var sizeInput = new OO.ui.NumberInputWidget( {
                     value: cleanSize( initial.size, 1.25 ),
                     min: 0.5,
@@ -483,33 +532,38 @@
                     self.updatePreview();
                 } );
 
-                // Sync native color picker to hex input
+                // Sync native gradient/eyedropper picker -> hex input + swatch ring
                 $nativeColor.on( 'input change', function () {
-                    setSectionColor( $( this ).val() );
+                    var picked = $( this ).val().toUpperCase();
+                    hexInput.setValue( picked );
+                    syncSwatchSelection( picked );
+                    self.updatePreview();
                 } );
 
-                // Sync valid hex input to native color picker & swatch highlight
+                // Sync valid hex input -> native color picker + swatch ring
                 hexInput.on( 'change', function ( val ) {
                     if ( /^#[0-9A-Fa-f]{6}$/.test( val ) ) {
                         var upper = val.toUpperCase();
                         $nativeColor.val( upper );
-                        $swatchGrid.find( 'button' ).each( function () {
-                            var $btn = $( this );
-                            var isMatch = $btn.attr( 'data-color' ) === upper;
-                            $btn.css( 'outline', isMatch ? '2px solid #3366cc' : 'none' );
-                            $btn.css( 'outline-offset', isMatch ? '1px' : '0' );
-                        } );
+                        syncSwatchSelection( upper );
                     }
                     self.updatePreview();
                 } );
 
-                // Guard against IEEE 754 floating-point drift (e.g., 1.7000000000000002)
-                // when clicking OOUI's +/- step buttons.
+                // Normalize floating-point step increments (e.g., 1.7000000000000002 -> 1.7)
+                var isNormalizingSize = false;
                 sizeInput.on( 'change', function ( val ) {
-                    var rounded = cleanSize( val, 1.25 );
-                    if ( String( val ) !== String( rounded ) ) {
-                        sizeInput.setValue( rounded );
+                    if ( isNormalizingSize ) {
                         return;
+                    }
+                    var num = parseFloat( val );
+                    if ( !isNaN( num ) ) {
+                        var rounded = Math.round( num * 100 ) / 100;
+                        if ( String( rounded ) !== String( val ) ) {
+                            isNormalizingSize = true;
+                            sizeInput.setValue( rounded );
+                            isNormalizingSize = false;
+                        }
                     }
                     self.updatePreview();
                 } );
@@ -517,15 +571,6 @@
                 weightDropdown.on( 'change', function () {
                     self.updatePreview();
                 } );
-
-                // Arrange color picker + hex text box side-by-side underneath the swatch grid
-                var $colorCustomRow = el( 'div' ).css( {
-                    display: 'flex',
-                    gap: '8px',
-                    alignItems: 'center'
-                } ).append( $nativeColor, hexInput.$element );
-
-                var $colorContainer = el( 'div' ).append( $swatchGrid, $colorCustomRow );
 
                 // Wrap controls into an OOUI FieldsetLayout
                 var fieldset = new OO.ui.FieldsetLayout( {
@@ -538,7 +583,7 @@
                     new OO.ui.FieldLayout( dropdown, { label: 'Symbol preset', align: 'left' } ),
                     new OO.ui.FieldLayout( symbolInput, { label: 'Custom symbol', align: 'left' } ),
                     new OO.ui.FieldLayout(
-                        new OO.ui.Widget( { content: [ $colorContainer ] } ),
+                        new OO.ui.Widget( { content: [ $colorPickerBox ] } ),
                         { label: 'Color', align: 'left' }
                     ),
                     new OO.ui.FieldLayout( sizeInput, { label: 'Size (em)', align: 'left' } ),
@@ -551,7 +596,7 @@
                     symbolInput: symbolInput,
                     nativeColor: $nativeColor,
                     hexInput: hexInput,
-                    setColor: setSectionColor,
+                    syncSwatches: syncSwatchSelection,
                     sizeInput: sizeInput,
                     weightDropdown: weightDropdown
                 };
@@ -581,9 +626,8 @@
 
             this.$body.append( this.panel.$element );
 
-            // Initialize swatch highlights and render initial preview state.
-            this.unreadControls.setColor( current.unreadColor );
-            this.readControls.setColor( current.readColor );
+            // Render initial preview state.
+            this.updatePreview();
         };
 
         /**
@@ -611,13 +655,20 @@
          * @param {Object} cfg Configuration object
          */
         WatchlistIndicatorDialog.prototype.setFormValues = function ( cfg ) {
+            var unreadHex = sanitizeColor( cfg.unreadColor, DEFAULT_CONFIG.unreadColor );
+            var readHex = sanitizeColor( cfg.readColor, DEFAULT_CONFIG.readColor );
+
             this.unreadControls.symbolInput.setValue( cfg.unreadSymbol );
-            this.unreadControls.setColor( cfg.unreadColor );
+            this.unreadControls.hexInput.setValue( unreadHex );
+            this.unreadControls.nativeColor.val( unreadHex );
+            this.unreadControls.syncSwatches( unreadHex );
             this.unreadControls.sizeInput.setValue( cleanSize( cfg.unreadSize, DEFAULT_CONFIG.unreadSize ) );
             this.unreadControls.weightDropdown.setValue( cfg.unreadWeight );
 
             this.readControls.symbolInput.setValue( cfg.readSymbol );
-            this.readControls.setColor( cfg.readColor );
+            this.readControls.hexInput.setValue( readHex );
+            this.readControls.nativeColor.val( readHex );
+            this.readControls.syncSwatches( readHex );
             this.readControls.sizeInput.setValue( cleanSize( cfg.readSize, DEFAULT_CONFIG.readSize ) );
             this.readControls.weightDropdown.setValue( cfg.readWeight );
 
@@ -631,9 +682,13 @@
         WatchlistIndicatorDialog.prototype.updatePreview = function () {
             var draft = this.getFormValues();
             var isDark = this.previewTheme === 'dark';
+            var wlMetrics = getWatchlistFontMetrics();
 
-            // Update preview container theme colors (dark vs. light mode simulation)
+            // Refresh computed Watchlist font metrics in case browser zoom changed
             this.$previewBox.css( {
+                fontFamily: wlMetrics.fontFamily,
+                fontSize: wlMetrics.fontSize,
+                lineHeight: wlMetrics.lineHeight,
                 backgroundColor: isDark ? '#101418' : '#ffffff',
                 color: isDark ? '#eaecf0' : '#202122',
                 borderColor: isDark ? '#54595d' : '#a2a9b1'
@@ -714,32 +769,67 @@
             indicatorDialog.setFormValues( getSavedConfig() );
         }
 
-        // --- 3. INJECT TRIGGER LINK INTO WATCHLIST HEADER / ACTION BAR ---
+        // --- 3. INJECT TRIGGER LINK INLINE AT THE END OF THE WATCHLIST ACTION LINKS ROW ---
         $( function () {
-            var $triggerLink = el( 'a' )
-                .attr( 'href', '#' )
-                .attr( 'title', 'Customize read/unread watchlist symbols, colors, and sizes' )
-                .text( 'Customize indicators' )
-                .on( 'click', function ( e ) {
-                    e.preventDefault();
-                    openIndicatorDialog();
-                } );
-
-            // Primary placement: Watchlist top action links (next to "Edit your watchlist" / "Mark all pages as read")
-            var $toolLinks = $( '.mw-watchlist-toollinks' );
-            if ( $toolLinks.length ) {
-                $toolLinks.first().append( ' | ', $triggerLink );
-            } else {
-                // Secondary placement: RCFilters watchlist details header or #contentSub
-                var $headerContainer = $( '.mw-rcfilters-ui-watchlistTopSectionWidget-watchlistDetails, #contentSub' ).first();
-                if ( $headerContainer.length ) {
-                    $headerContainer.append(
-                        el( 'span' ).css( 'margin-left', '10px' ).append( '(', $triggerLink, ')' )
-                    );
+            function injectActionBarLink() {
+                if ( $( '#wl-customize-indicators-link' ).length ) {
+                    return true;
                 }
+
+                var $triggerLink = el( 'a' )
+                    .attr( 'id', 'wl-customize-indicators-link' )
+                    .attr( 'href', '#' )
+                    .attr( 'title', 'Customize read/unread watchlist symbols, colors, and sizes' )
+                    .text( 'Customize indicators' )
+                    .on( 'click', function ( e ) {
+                        e.preventDefault();
+                        openIndicatorDialog();
+                    } );
+
+                // 1. Standard Watchlist tool links container (both classic and RCFilters)
+                var $toolLinks = $( '.mw-watchlist-toollinks' ).first();
+                if ( $toolLinks.length ) {
+                    // Check if links are rendered as a <ul> list or inline pipe-separated <a> tags
+                    var $ul = $toolLinks.find( 'ul' ).first();
+                    if ( $ul.length ) {
+                        $ul.append( el( 'li' ).append( $triggerLink ) );
+                    } else {
+                        $toolLinks.append( ' | ', $triggerLink );
+                    }
+                    return true;
+                }
+
+                // 2. Fallback: find the specific link ("Clear the watchlist" / "Edit raw watchlist")
+                // and append directly after it in the exact same parent container
+                var $existingActionLink = $(
+                    'a[href*="Special:EditWatchlist/clear"], a[href*="Special:EditWatchlist/raw"], a[href*="Special:EditWatchlist"]'
+                ).last();
+
+                if ( $existingActionLink.length ) {
+                    var $parentLi = $existingActionLink.closest( 'li' );
+                    if ( $parentLi.length ) {
+                        $parentLi.after( el( 'li' ).append( $triggerLink ) );
+                    } else {
+                        $existingActionLink.after( ' | ', $triggerLink );
+                    }
+                    return true;
+                }
+
+                return false;
             }
 
-            // Also register a link in the page "Tools" sidebar/menu as an accessible fallback across all skins.
+            // Attempt immediate injection, and also watch briefly in case RCFilters renders async
+            if ( !injectActionBarLink() ) {
+                var attempts = 0;
+                var retryTimer = setInterval( function () {
+                    attempts += 1;
+                    if ( injectActionBarLink() || attempts >= 15 ) {
+                        clearInterval( retryTimer );
+                    }
+                }, 200 );
+            }
+
+            // Also register a link in the page "Tools" sidebar/menu as a universal fallback.
             var portletLink = mw.util.addPortletLink(
                 'p-tb',
                 '#',

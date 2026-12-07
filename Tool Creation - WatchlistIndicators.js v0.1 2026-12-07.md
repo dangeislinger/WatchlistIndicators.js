@@ -35,7 +35,6 @@
 
 ## 4. Watchlist Trigger Link Placement
 * **Primary Location:** Append a **Customize indicators** link (`#ca-wl-indicators`) directly at the end of the horizontal Watchlist navigation tab bar alongside *View watchlist*, *Edit watchlist*, *Manage labels*, *Edit raw watchlist*, and *Clear watchlist* (cloning the adjacent `<li>` / inner `<span>` structure so vertical alignment and spacing match natively).
-* **Fallback Location:** Also register a **Watchlist indicators** link (`#t-wl-indicators`) in the page **Tools** portlet menu (`p-tb`) via `mw.util.addPortletLink()`.
 
 ---
 

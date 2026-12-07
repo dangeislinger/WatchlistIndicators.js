@@ -5,6 +5,7 @@
 * **Target Execution Page:** `mw.config.get( 'wgCanonicalSpecialPageName' ) === 'Watchlist'` only.
 * **Storage Mechanism:** MediaWiki user preferences via `mw.Api().saveOption( 'userjs-watchlist-indicators', JSON.stringify( config ) )` and `mw.user.options.get( 'userjs-watchlist-indicators' )`.
 * **Live Page Isolation:** Changes made inside the configuration modal must **not** modify the underlying Watchlist page until the user explicitly clicks **Save**.
+* **Theme Adaptation:** The color picker popover and bottom footer bar must automatically follow the user's active Wikipedia light/dark mode preference via MediaWiki Codex CSS custom properties (`--background-color-base`, `--color-base`, `--border-color-base`, etc.) with safe fallbacks.
 
 ---
 
@@ -39,7 +40,7 @@
 ---
 
 ## 5. OOUI Modal Dialog Layout (`WatchlistIndicatorDialog`)
-* **Modal Sizing:** Sized tall enough (e.g., `+15px` extra body height) so all form fields, the Live Preview box, and the bottom footer bar fit without vertical scrolling.
+* **Modal Sizing:** Sized tall enough (`+15px` extra body height) so all form fields, the Live Preview box, and the bottom footer bar fit without vertical or horizontal scrolling.
 * **Top-to-Bottom Section Order:**
   1. **Unread Changes Section** (`Unread Changes (Edited since last visit)`)
   2. **Horizontal Divider**
@@ -48,11 +49,11 @@
   5. **Pinned Bottom Footer Bar**
 
 ### 5.1 Per-Section Form Controls (Unread & Already Read)
-1. **Symbol Preset Dropdown:** Curated list of geometric symbols (`▵`, `▴`, `△`, `▲`, `●`, `○`, `◆`, `◇`, `★`, `☆`, `▶`, `▷`, `✓`) plus a `Custom character / emoji...` option.
+1. **Symbol Preset Dropdown:** Curated list of geometric symbols (`●`, `○`, `▵`, `▴`, `△`, `▲`, `◆`, `◇`, `★`, `☆`, `▶`, `▷`, `✓`) plus a `Custom character / emoji...` option.
 2. **Custom Symbol Text Input:** Synchronized two-way with the preset dropdown (supports any Unicode symbol or emoji).
 3. **Color Control:**
    * Displays only a single clickable **color swatch button** and synchronized **hex text readout** in the main modal (no swatch grid visible until clicked).
-   * Clicking the color swatch opens a floating **popover sub-window**:
+   * Clicking the color swatch opens a floating **popover sub-window** styled with MediaWiki's theme-aware light/dark mode variables:
      * **Unread picker direction:** Opens downward below its swatch button.
      * **Already Read picker direction:** Opens upward above its swatch button so it stays within the modal/viewport without forcing scrolling.
      * **Popover Top Row:** `Quick colors` label on the left and a compact **Done** button on the right on the exact same line (without increasing line height).
@@ -60,7 +61,8 @@
      * **Popover Gradient Picker:** Embedded inline **2D saturation/brightness gradient square** directly below the swatch grid (no rainbow hue slider and no screen eyedropper button).
      * **Popover Bottom Row:** Synchronized **HEX**, **R**, **G**, and **B** inputs.
 4. **Size & Weight Row (Single Horizontal Line):**
-   * **Size (`em`) Input:** `OO.ui.NumberInputWidget` (`min: 0.5`, `max: 2.5`, `step: 0.05`) widened to fill horizontal space cleanly; rounded to 2 decimal places (`Math.round(val * 100) / 100`) to prevent floating-point drift (e.g., `1.7000000000000002`).
+   * **Row Alignment:** Label column compacted (`24%` width) so the **Size (`em`)** field utilizes the horizontal space cleanly and the **Weight** dropdown aligns flush with the right edge of the other fields without triggering horizontal scrolling.
+   * **Size (`em`) Input:** `OO.ui.NumberInputWidget` (`min: 0.5`, `max: 2.5`, `step: 0.05`) with **centered text alignment** inside the numeric input box, rounded to 2 decimal places (`Math.round(val * 100) / 100`) to prevent floating-point drift.
    * **Weight Dropdown:** `Normal` / `Bold` placed on the same line immediately beside the Size input.
 
 ### 5.2 Live Preview Box (Below Form Fields)
@@ -70,18 +72,18 @@
   * When previewing **Light Mode**: Label reads `Preview on Dark BG`, styled with a **black fill (`#000000`)** and **white text (`#FFFFFF`)**.
 * **Scale & Typography:** Matches the computed `font-size`, `font-family`, and `line-height` of actual Watchlist rows on the page (`1:1` scale).
 * **Sample Rows:**
-  * **Unread Sample Row:** `[Unread Symbol] 21:05 Example Article (diff | hist) . . (+42) . . EditorName` — **`Example Article` must render in regular (`normal`) font weight, not bold.**
+  * **Unread Sample Row:** `[Unread Symbol] 21:05 Example Article (diff | hist) . . (+42) . . EditorName` — **`Example Article` renders in regular (`normal`) font weight.**
   * **Read Sample Row:** `[Read Symbol] 19:40 Visited Article (diff | hist) . . (-12) . . AnotherEditor` — **`Visited Article` renders in regular (`normal`) font weight.**
 
 ### 5.3 Pinned Bottom Footer Bar
-* **Anchoring:** Housed inside a fixed bottom footer container (`$foot`) framed at the bottom of the dialog so its position never shifts when inner body elements expand or contract.
-* **Controls & Alignment:**
-  * **Left:** **Reset defaults** button (restores default symbol, color, size, and weight values in the form and preview).
+* **Anchoring & Tight Framing:** Housed inside a fixed bottom footer container (`$foot`) framed at the bottom of the dialog with a top border (`1px solid`) and **zero vertical or outer padding** so the footer height matches the buttons and never shifts when inner body elements expand or contract.
+* **Controls & Edge Alignment:**
+  * **Bottom-Left Edge:** **Reset defaults** button flush against the bottom-left corner of the modal border.
   * **Right:** Bold **Cancel** text link (`font-weight: bold`), positioned immediately to the left of the **Save** button.
-  * **Far Right:** Primary **Save** button (persists JSON via `mw.Api().saveOption()`, updates live Watchlist CSS, shows a MediaWiki success notification, and closes the dialog).
+  * **Bottom-Right Edge:** Primary **Save** button flush against the bottom-right corner of the modal border (persists JSON via `mw.Api().saveOption()`, updates live Watchlist CSS, shows a MediaWiki success notification, and closes the dialog).
 
 ---
 
 ## 6. Code Structure & Documentation Preferences
-* Avoid raw angle-bracket HTML strings (e.g., `'<div>'`) inside JS if pasting through markdown renderers; use `document.createElement(...)` helpers.
+* Avoid raw angle-bracket HTML strings (e.g., `'<div>'`) inside JS; use `document.createElement(...)` helpers.
 * Keep code cleanly commented with JSDoc and inline explanations once UI tweaks are finalized.

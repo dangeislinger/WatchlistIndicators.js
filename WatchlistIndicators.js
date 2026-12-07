@@ -177,6 +177,37 @@
         $styleTag.text(css);
     }
 
+    function injectDialogHelperCss() {
+        if ($('#wl-indicators-dialog-css').length) {
+            return;
+        }
+        var dialogCss = [
+            '.wl-size-input input {',
+            '    text-align: center !important;',
+            '}',
+            '.wl-size-weight-field .oo-ui-fieldLayout-header {',
+            '    width: 24% !important;',
+            '    min-width: 82px !important;',
+            '    padding-right: 8px !important;',
+            '}',
+            '.wl-size-weight-field .oo-ui-fieldLayout-field {',
+            '    width: 76% !important;',
+            '}',
+            '.wl-dialog-foot {',
+            '    padding: 0 !important;',
+            '    margin: 0 !important;',
+            '}',
+            '.wl-footer-bar .oo-ui-buttonElement {',
+            '    margin: 0 !important;',
+            '}',
+            '.wl-footer-bar .oo-ui-buttonElement-button {',
+            '    border-radius: 0 !important;',
+            '    margin: 0 !important;',
+            '}'
+        ].join('\n');
+        el('style').attr('id', 'wl-indicators-dialog-css').text(dialogCss).appendTo('head');
+    }
+
     function getWatchlistFontMetrics() {
         var $sample = $('.mw-special-Watchlist .mw-changeslist-line, .mw-special-Watchlist .mw-enhanced-rc').first();
         if ($sample.length) {
@@ -202,6 +233,7 @@
         'oojs-ui-widgets',
         'oojs-ui-windows'
     ]).then(function () {
+        injectDialogHelperCss();
         var activePopover = null;
 
         function closeActivePopover() {
@@ -235,7 +267,7 @@
                 width: '32px',
                 height: '28px',
                 borderRadius: '3px',
-                border: '1px solid #72777d',
+                border: '1px solid var(--border-color-base, #72777d)',
                 backgroundColor: currentHex,
                 cursor: 'pointer',
                 padding: '0'
@@ -244,7 +276,8 @@
             var $hexLabel = el('span').css({
                 fontFamily: 'monospace',
                 fontSize: '0.9em',
-                minWidth: '64px'
+                minWidth: '64px',
+                color: 'var(--color-base, inherit)'
             }).text(currentHex);
 
             var $popover = el('div').css({
@@ -254,11 +287,11 @@
                 zIndex: 1000,
                 width: '268px',
                 padding: '10px',
-                backgroundColor: '#ffffff',
-                color: '#202122',
-                border: '1px solid #a2a9b1',
+                backgroundColor: 'var(--background-color-base, #ffffff)',
+                color: 'var(--color-base, #202122)',
+                border: '1px solid var(--border-color-base, #a2a9b1)',
                 borderRadius: '4px',
-                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)'
+                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)'
             });
 
             if (openUpward) {
@@ -278,17 +311,17 @@
             var $popTitle = el('span').css({
                 fontSize: '0.8em',
                 fontWeight: 'bold',
-                color: '#54595d'
+                color: 'var(--color-subtle, #54595d)'
             }).text('Quick colors');
 
             var $doneBtn = el('button').attr('type', 'button').css({
                 fontSize: '0.78em',
                 fontWeight: 'bold',
                 padding: '1px 7px',
-                border: '1px solid #a2a9b1',
+                border: '1px solid var(--border-color-base, #a2a9b1)',
                 borderRadius: '2px',
-                backgroundColor: '#f8f9fa',
-                color: '#202122',
+                backgroundColor: 'var(--background-color-interactive, #f8f9fa)',
+                color: 'var(--color-base, #202122)',
                 cursor: 'pointer',
                 lineHeight: '1.2'
             }).text('Done').on('click', function (e) {
@@ -312,7 +345,7 @@
                     height: '15px',
                     padding: '0',
                     borderRadius: '2px',
-                    border: '1px solid #a2a9b1',
+                    border: '1px solid var(--border-color-base, #a2a9b1)',
                     backgroundColor: hex,
                     cursor: 'pointer'
                 }).on('click', function (e) {
@@ -328,7 +361,7 @@
                 width: '100%',
                 height: '88px',
                 borderRadius: '3px',
-                border: '1px solid #a2a9b1',
+                border: '1px solid var(--border-color-base, #a2a9b1)',
                 marginBottom: '8px',
                 cursor: 'crosshair',
                 backgroundColor: hsvToHex(hsv.h, 1, 1)
@@ -388,7 +421,7 @@
                 var $col = el('div');
                 var $lbl = el('div').css({
                     fontSize: '0.72em',
-                    color: '#54595d',
+                    color: 'var(--color-subtle, #54595d)',
                     marginBottom: '1px'
                 }).text(labelText);
                 var $inp = el('input').attr('type', 'text').attr('maxlength', maxLen).css({
@@ -397,10 +430,10 @@
                     padding: '2px 4px',
                     fontSize: '0.82em',
                     fontFamily: 'monospace',
-                    border: '1px solid #a2a9b1',
+                    border: '1px solid var(--border-color-base, #a2a9b1)',
                     borderRadius: '2px',
-                    backgroundColor: '#ffffff',
-                    color: '#202122'
+                    backgroundColor: 'var(--background-color-interactive-subtle, #f8f9fa)',
+                    color: 'var(--color-base, #202122)'
                 });
                 $col.append($lbl, $inp);
                 return { $col: $col, $inp: $inp };
@@ -449,7 +482,7 @@
                 });
 
                 swatchEls.forEach(function (item) {
-                    item.$el.css('outline', item.hex === currentHex ? '2px solid #3366cc' : 'none');
+                    item.$el.css('outline', item.hex === currentHex ? '2px solid var(--color-progressive, #3366cc)' : 'none');
                 });
             }
 
@@ -548,9 +581,9 @@
                     max: 2.5,
                     step: 0.05
                 });
-                sizeInput.$element.css({
-                    flex: '1.35',
-                    minWidth: '145px'
+                sizeInput.$element.addClass('wl-size-input').css({
+                    flex: '1 1 0',
+                    minWidth: '0'
                 });
 
                 var weightDropdown = new OO.ui.DropdownInputWidget({
@@ -561,8 +594,8 @@
                     value: initial.weight
                 });
                 weightDropdown.$element.css({
-                    flex: '1',
-                    minWidth: '105px'
+                    flex: '0 0 110px',
+                    width: '110px'
                 });
 
                 dropdown.on('change', function (val) {
@@ -596,16 +629,23 @@
                 var $sizeWeightRow = el('div').css({
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '10px',
+                    gap: '8px',
                     width: '100%'
                 }).append(
                     sizeInput.$element,
                     el('span').css({
                         fontSize: '0.9em',
-                        whiteSpace: 'nowrap'
+                        whiteSpace: 'nowrap',
+                        flexShrink: '0'
                     }).text('Weight:'),
                     weightDropdown.$element
                 );
+
+                var sizeWeightField = new OO.ui.FieldLayout(
+                    new OO.ui.Widget({ content: [$sizeWeightRow] }),
+                    { label: 'Size (em)', align: 'left' }
+                );
+                sizeWeightField.$element.addClass('wl-size-weight-field');
 
                 var fieldset = new OO.ui.FieldsetLayout({
                     label: prefix === 'unread'
@@ -620,10 +660,7 @@
                         new OO.ui.Widget({ content: [colorCtrl.$element] }),
                         { label: 'Color', align: 'left' }
                     ),
-                    new OO.ui.FieldLayout(
-                        new OO.ui.Widget({ content: [$sizeWeightRow] }),
-                        { label: 'Size (em)', align: 'left' }
-                    )
+                    sizeWeightField
                 ]);
 
                 return {
@@ -725,13 +762,14 @@
 
             this.$previewBox.append($previewHeader, $unreadRow, $readRow);
 
-            var $footerBar = el('div').css({
+            var $footerBar = el('div').addClass('wl-footer-bar').css({
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                padding: '10px 16px',
-                borderTop: '1px solid #c8ccd1',
-                backgroundColor: '#f8f9fa'
+                padding: '0',
+                margin: '0',
+                borderTop: '1px solid var(--border-color-base, #c8ccd1)',
+                backgroundColor: 'var(--background-color-interactive-subtle, #f8f9fa)'
             });
 
             var resetBtn = new OO.ui.ButtonWidget({
@@ -744,11 +782,11 @@
             });
 
             var $cancelLink = el('a').attr('href', '#').css({
-                marginRight: '14px',
+                marginRight: '12px',
                 fontSize: '0.95em',
                 fontWeight: 'bold',
                 textDecoration: 'none',
-                color: '#3366cc',
+                color: 'var(--color-progressive, #3366cc)',
                 cursor: 'pointer'
             }).text('Cancel').on('click', function (e) {
                 e.preventDefault();
@@ -778,7 +816,9 @@
 
             var $rightActions = el('div').css({
                 display: 'flex',
-                alignItems: 'center'
+                alignItems: 'center',
+                margin: '0',
+                padding: '0'
             }).append($cancelLink, saveBtn.$element);
 
             $footerBar.append(resetBtn.$element, $rightActions);
@@ -791,7 +831,7 @@
             );
 
             this.$body.append(this.panel.$element);
-            this.$foot.append($footerBar);
+            this.$foot.addClass('wl-dialog-foot').append($footerBar).show();
 
             this.updatePreview();
         };

@@ -1,0 +1,88 @@
+# WatchlistIndicators.js — Functional & UI Requirements Specification
+
+## 1. Overview & Scope
+* **Purpose:** A MediaWiki user script for English Wikipedia (`Special:Watchlist`) that lets users customize the read and unread indicator dots in the modern Watchlist interface (Structured Change Filters / RCFilters) via an interactive OOUI dialog.
+* **Target Execution Page:** `mw.config.get( 'wgCanonicalSpecialPageName' ) === 'Watchlist'` only.
+* **Storage Mechanism:** MediaWiki user preferences via `mw.Api().saveOption( 'userjs-watchlist-indicators', JSON.stringify( config ) )` and `mw.user.options.get( 'userjs-watchlist-indicators' )`.
+* **Live Page Isolation:** Changes made inside the configuration modal must **not** modify the underlying Watchlist page until the user explicitly clicks **Save**.
+
+---
+
+## 2. CSS Injection & Target Selectors
+* **Style Element:** Inject and update a single `<style id="wl-indicators-style">` tag in `<head>` on initial page load and upon clicking **Save**.
+* **Base Reset Selector:** `.mw-special-Watchlist .mw-rcfilters-ui-highlights-color-none`
+  * Clear default MediaWiki circle styling (`background-color: transparent !important`, `border: none !important`, `border-radius: 0 !important`, `width: auto !important`, `height: auto !important`, `line-height: 1 !important`).
+* **Unread Indicator Selectors:**
+  * `.mw-special-Watchlist .mw-changeslist-watchedunseen .mw-rcfilters-ui-highlights-color-none::before`
+  * `.mw-special-Watchlist .mw-changeslist-line-watched .mw-rcfilters-ui-highlights-color-none::before`
+* **Already-Read Indicator Selector:**
+  * `.mw-special-Watchlist .mw-changeslist-line-not-watched .mw-rcfilters-ui-highlights-color-none::before`
+* **Sanitization:**
+  * Escape backslashes, double quotes, and newlines in `content: "..."`.
+  * Validate 6-digit hex color codes (`/^#[0-9A-Fa-f]{6}$/`).
+
+---
+
+## 3. Default Settings
+| Setting | Unread Changes | Already Read |
+| :--- | :--- | :--- |
+| **Symbol** | `●` (Filled circle) | `●` (Filled circle) |
+| **Color (Hex)** | `#FFFFFF` | `#54595D` |
+| **Size (`em`)** | `1.0` | `1.0` |
+| **Font Weight** | `normal` | `normal` |
+
+---
+
+## 4. Watchlist Trigger Link Placement
+* **Primary Location:** Append a **Customize indicators** link (`#ca-wl-indicators`) directly at the end of the horizontal Watchlist navigation tab bar alongside *View watchlist*, *Edit watchlist*, *Manage labels*, *Edit raw watchlist*, and *Clear watchlist* (cloning the adjacent `<li>` / inner `<span>` structure so vertical alignment and spacing match natively).
+* **Fallback Location:** Also register a **Watchlist indicators** link (`#t-wl-indicators`) in the page **Tools** portlet menu (`p-tb`) via `mw.util.addPortletLink()`.
+
+---
+
+## 5. OOUI Modal Dialog Layout (`WatchlistIndicatorDialog`)
+* **Modal Sizing:** Sized tall enough (e.g., `+15px` extra body height) so all form fields, the Live Preview box, and the bottom footer bar fit without vertical scrolling.
+* **Top-to-Bottom Section Order:**
+  1. **Unread Changes Section** (`Unread Changes (Edited since last visit)`)
+  2. **Horizontal Divider**
+  3. **Already Read Section** (`Already Read (No new edits)`)
+  4. **Live Preview Box**
+  5. **Pinned Bottom Footer Bar**
+
+### 5.1 Per-Section Form Controls (Unread & Already Read)
+1. **Symbol Preset Dropdown:** Curated list of geometric symbols (`▵`, `▴`, `△`, `▲`, `●`, `○`, `◆`, `◇`, `★`, `☆`, `▶`, `▷`, `✓`) plus a `Custom character / emoji...` option.
+2. **Custom Symbol Text Input:** Synchronized two-way with the preset dropdown (supports any Unicode symbol or emoji).
+3. **Color Control:**
+   * Displays only a single clickable **color swatch button** and synchronized **hex text readout** in the main modal (no swatch grid visible until clicked).
+   * Clicking the color swatch opens a floating **popover sub-window**:
+     * **Unread picker direction:** Opens downward below its swatch button.
+     * **Already Read picker direction:** Opens upward above its swatch button so it stays within the modal/viewport without forcing scrolling.
+     * **Popover Top Row:** `Quick colors` label on the left and a compact **Done** button on the right on the exact same line (without increasing line height).
+     * **Popover Swatch Grid:** 36 common colors arranged in **3 rows × 12 columns** (compact half-width swatches). Clicking a swatch updates the color immediately and keeps the popover open.
+     * **Popover Gradient Picker:** Embedded inline **2D saturation/brightness gradient square** directly below the swatch grid (no rainbow hue slider and no screen eyedropper button).
+     * **Popover Bottom Row:** Synchronized **HEX**, **R**, **G**, and **B** inputs.
+4. **Size & Weight Row (Single Horizontal Line):**
+   * **Size (`em`) Input:** `OO.ui.NumberInputWidget` (`min: 0.5`, `max: 2.5`, `step: 0.05`) widened to fill horizontal space cleanly; rounded to 2 decimal places (`Math.round(val * 100) / 100`) to prevent floating-point drift (e.g., `1.7000000000000002`).
+   * **Weight Dropdown:** `Normal` / `Bold` placed on the same line immediately beside the Size input.
+
+### 5.2 Live Preview Box (Below Form Fields)
+* **Header Line:** Bold **`Live Preview`**, followed by **three spaces** (`   `), followed by unbolded **`(Watchlist updates after saving)`** on the left, and the theme toggle button on the right.
+* **Theme Toggle Button:**
+  * When previewing **Dark Mode**: Label reads `Preview on Light BG`, styled with a **white fill (`#FFFFFF`)** and **black text (`#000000`)**.
+  * When previewing **Light Mode**: Label reads `Preview on Dark BG`, styled with a **black fill (`#000000`)** and **white text (`#FFFFFF`)**.
+* **Scale & Typography:** Matches the computed `font-size`, `font-family`, and `line-height` of actual Watchlist rows on the page (`1:1` scale).
+* **Sample Rows:**
+  * **Unread Sample Row:** `[Unread Symbol] 21:05 Example Article (diff | hist) . . (+42) . . EditorName` — **`Example Article` must render in regular (`normal`) font weight, not bold.**
+  * **Read Sample Row:** `[Read Symbol] 19:40 Visited Article (diff | hist) . . (-12) . . AnotherEditor` — **`Visited Article` renders in regular (`normal`) font weight.**
+
+### 5.3 Pinned Bottom Footer Bar
+* **Anchoring:** Housed inside a fixed bottom footer container (`$foot`) framed at the bottom of the dialog so its position never shifts when inner body elements expand or contract.
+* **Controls & Alignment:**
+  * **Left:** **Reset defaults** button (restores default symbol, color, size, and weight values in the form and preview).
+  * **Right:** Bold **Cancel** text link (`font-weight: bold`), positioned immediately to the left of the **Save** button.
+  * **Far Right:** Primary **Save** button (persists JSON via `mw.Api().saveOption()`, updates live Watchlist CSS, shows a MediaWiki success notification, and closes the dialog).
+
+---
+
+## 6. Code Structure & Documentation Preferences
+* Avoid raw angle-bracket HTML strings (e.g., `'<div>'`) inside JS if pasting through markdown renderers; use `document.createElement(...)` helpers.
+* Keep code cleanly commented with JSDoc and inline explanations once UI tweaks are finalized.

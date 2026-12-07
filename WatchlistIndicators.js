@@ -45,6 +45,20 @@
         return $(document.createElement(tagName));
     }
 
+    function detectPreferredTheme() {
+        var htmlEl = document.documentElement;
+        if (htmlEl.classList.contains('skin-theme-clientpref-night') || htmlEl.classList.contains('client-darkmode')) {
+            return 'dark';
+        }
+        if (htmlEl.classList.contains('skin-theme-clientpref-day')) {
+            return 'light';
+        }
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            return 'dark';
+        }
+        return 'light';
+    }
+
     function cleanSize(val, fallback) {
         var n = parseFloat(val);
         if (isNaN(n)) {
@@ -203,6 +217,38 @@
             '.wl-footer-bar .oo-ui-buttonElement-button {',
             '    border-radius: 0 !important;',
             '    margin: 0 !important;',
+            '}',
+            '.wl-hue-slider {',
+            '    -webkit-appearance: none;',
+            '    appearance: none;',
+            '    width: 100%;',
+            '    height: 12px;',
+            '    border-radius: 3px;',
+            '    border: 1px solid var(--border-color-base, #a2a9b1);',
+            '    background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);',
+            '    outline: none;',
+            '    cursor: pointer;',
+            '    margin: 0;',
+            '}',
+            '.wl-hue-slider::-webkit-slider-thumb {',
+            '    -webkit-appearance: none;',
+            '    appearance: none;',
+            '    width: 10px;',
+            '    height: 16px;',
+            '    border-radius: 2px;',
+            '    background: #ffffff;',
+            '    border: 1px solid #202122;',
+            '    box-shadow: 0 0 2px rgba(0, 0, 0, 0.5);',
+            '    cursor: pointer;',
+            '}',
+            '.wl-hue-slider::-moz-range-thumb {',
+            '    width: 10px;',
+            '    height: 16px;',
+            '    border-radius: 2px;',
+            '    background: #ffffff;',
+            '    border: 1px solid #202122;',
+            '    box-shadow: 0 0 2px rgba(0, 0, 0, 0.5);',
+            '    cursor: pointer;',
             '}'
         ].join('\n');
         el('style').attr('id', 'wl-indicators-dialog-css').text(dialogCss).appendTo('head');
@@ -411,6 +457,60 @@
                 });
             });
 
+            var $sliderRow = el('div').css({
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                marginBottom: '8px'
+            });
+
+            var $hueSlider = el('input')
+                .addClass('wl-hue-slider')
+                .attr('type', 'range')
+                .attr('min', '0')
+                .attr('max', '360')
+                .val(Math.round(hsv.h))
+                .on('input change', function () {
+                    hsv.h = parseFloat($(this).val()) || 0;
+                    if (hsv.s === 0) {
+                        hsv.s = 1;
+                    }
+                    if (hsv.v === 0) {
+                        hsv.v = 1;
+                    }
+                    setColor(hsvToHex(hsv.h, hsv.s, hsv.v), false);
+                });
+
+            $sliderRow.append($hueSlider);
+
+            if (typeof window.EyeDropper === 'function') {
+                var $eyeDropperBtn = el('button')
+                    .attr('type', 'button')
+                    .attr('title', 'Pick color from screen')
+                    .css({
+                        flexShrink: '0',
+                        padding: '2px 6px',
+                        border: '1px solid var(--border-color-base, #a2a9b1)',
+                        borderRadius: '2px',
+                        backgroundColor: 'var(--background-color-interactive, #f8f9fa)',
+                        color: 'var(--color-base, #202122)',
+                        cursor: 'pointer',
+                        fontSize: '0.85em',
+                        lineHeight: '1.2'
+                    })
+                    .text('💧')
+                    .on('click', function (e) {
+                        e.stopPropagation();
+                        var dropper = new window.EyeDropper();
+                        dropper.open().then(function (result) {
+                            if (result && result.sRGBHex) {
+                                setColor(result.sRGBHex.toUpperCase(), true);
+                            }
+                        }).catch(function () {});
+                    });
+                $sliderRow.append($eyeDropperBtn);
+            }
+
             var $inputsRow = el('div').css({
                 display: 'grid',
                 gridTemplateColumns: '1.8fr 1fr 1fr 1fr',
@@ -475,6 +575,7 @@
                 gField.$inp.val(rgb.g);
                 bField.$inp.val(rgb.b);
 
+                $hueSlider.val(Math.round(hsv.h));
                 $svBox.css('backgroundColor', hsvToHex(hsv.h, 1, 1));
                 $cursor.css({
                     left: (hsv.s * 100) + '%',
@@ -512,7 +613,7 @@
                 }
             });
 
-            $popover.append($popHeader, $grid, $svBox, $inputsRow);
+            $popover.append($popHeader, $grid, $svBox, $sliderRow, $inputsRow);
             $wrap.append($swatchBtn, $hexLabel, $popover);
             updateUiVisuals();
 
@@ -686,7 +787,7 @@
                 weight: current.readWeight
             }, true);
 
-            this.previewTheme = 'dark';
+            this.previewTheme = detectPreferredTheme();
 
             this.$previewBox = el('div').css({
                 padding: '10px 12px',
@@ -718,7 +819,9 @@
                 fontSize: '0.92em',
                 fontWeight: 'bold',
                 cursor: 'pointer'
-            }).text('Preview on Light BG').on('click', function () {
+            }).text(
+                this.previewTheme === 'dark' ? 'Preview on Light BG' : 'Preview on Dark BG'
+            ).on('click', function () {
                 self.previewTheme = self.previewTheme === 'dark' ? 'light' : 'dark';
                 self.$themeToggleBtn.text(
                     self.previewTheme === 'dark' ? 'Preview on Light BG' : 'Preview on Dark BG'
@@ -928,6 +1031,12 @@
 
         function openIndicatorDialog() {
             windowManager.openWindow(indicatorDialog).opening.then(function () {
+                indicatorDialog.previewTheme = detectPreferredTheme();
+                if (indicatorDialog.$themeToggleBtn) {
+                    indicatorDialog.$themeToggleBtn.text(
+                        indicatorDialog.previewTheme === 'dark' ? 'Preview on Light BG' : 'Preview on Dark BG'
+                    );
+                }
                 indicatorDialog.setFormValues(getSavedConfig());
             });
         }

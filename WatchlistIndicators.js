@@ -17,9 +17,9 @@
  *
  * Installation:
  * Add the following line to your Special:MyPage/common.js:
- *   {{subst:lusc|User:YourUsername/WatchlistIndicators.js}}
+ *   mw.loader.load( '/w/index.php?title=User:Widgetkid/WatchlistIndicators.js&action=raw&ctype=text/javascript' ); // Backlink: [[User:Widgetkid/WatchlistIndicators.js]]
  * Or:
- *   importScript( 'User:YourUsername/WatchlistIndicators.js' );
+ *   importScript( 'User:Widgetkid/WatchlistIndicators.js' );
  */
 
 (function () {

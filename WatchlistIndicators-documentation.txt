@@ -11,7 +11,7 @@
 '''WatchlistIndicators''' is a user script that replaces the default white and grey dots on Wikipedia's modern [[Special:Watchlist|Watchlist]] (Structured Change Filters / RCFilters) with customizable symbols, emojis, colors, sizes, and font weights—especially helpful in dark mode where the default indicators can be low-contrast.
 
 == Features ==
-* '''Native Watchlist Tab Link:''' Adds a ''Customize indicators'' link directly to the Watchlist navigation tab bar (next to ''Clear watchlist''), plus a ''Watchlist indicators'' fallback link in the page's '''Tools''' menu.
+* '''Native Watchlist Tab Link:''' Adds a ''Customize indicators'' link directly to the Watchlist navigation tab bar (next to ''Clear watchlist''), plus a ''Watchlist indicators'' link in the page's '''Tools''' menu.
 * '''Full Visual Customization:''' Choose from 13 built-in geometric presets (circles, triangles, diamonds, stars, checkmarks) or enter any custom Unicode symbol or emoji, alongside a custom color picker, font-size stepper (<code>em</code>), and weight selector (<code>normal</code> or <code>bold</code>) independently for unread and already-read entries.
 * '''Built-in Color Picker Popover:''' Includes a 36-color quick-pick swatch grid, a 2D saturation/brightness gradient box with a rainbow hue slider, a screen eyedropper tool (in supported browsers), and synchronized HEX/R/G/B inputs—automatically styled to match your light or dark theme.
 * '''Isolated Live Preview:''' Preview your changes inside the modal at 1:1 Watchlist scale on both '''Dark''' and '''Light''' backgrounds (automatically matching your active theme on open). Your actual Watchlist page remains untouched until you click '''Save'''.
@@ -28,7 +28,7 @@
 # Visit [[Special:Watchlist]].
 # Click '''Customize indicators''' at the end of the top Watchlist navigation tabs (next to ''Clear watchlist''), or click '''Watchlist indicators''' in the '''Tools''' menu.
 # Adjust the symbol, color, size, and font weight for '''Unread Changes''' and '''Already Read''' rows while checking the '''Live Preview''' box at the bottom of the form.
-# Click '''Save''' in the bottom-right corner to apply your settings to the Watchlist, '''Cancel''' to discard unsaved edits, or '''Reset defaults''' to restore the default circle indicators.
+# Click '''Save''' in the bottom-right corner to apply your settings to the Watchlist, '''Cancel''' to discard unsaved edits, or '''Reset defaults''' to restore the theme-appropriate defaults (in light mode, a filled circle for unread and a hollow circle for already-read entries; in dark mode, filled circles for both).
 
 == Compatibility Notes ==
 * Designed for Wikipedia's modern Watchlist interface (with ''Use non-JavaScript interface'' disabled in [[Special:Preferences#mw-prefsection-watchlist|Watchlist preferences]]).

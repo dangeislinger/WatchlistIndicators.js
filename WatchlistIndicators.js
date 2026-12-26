@@ -1173,7 +1173,9 @@
                     applyStylesToWatchlist(newConfig);
                     mw.notify('Watchlist indicator settings saved.', { type: 'success' });
                     self.close({ action: 'save' });
-                }).always(function () {
+                }, function () {
+					mw.notify('Could not save watchlist indicator settings.', { type: 'error' });
+				}).always(function () {
                     saveBtn.setDisabled(false);
                 });
             });

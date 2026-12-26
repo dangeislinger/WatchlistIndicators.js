@@ -28,28 +28,20 @@
 Defaults depend on the user's active Wikipedia light/dark mode (detected the same way as the Live Preview's initial theme: Vector 2022 night mode, OS-synced night mode, or the Dark Mode gadget). Defaults are evaluated when needed, so they always reflect the current theme. Saved user settings always override defaults; defaults only fill in values the user has not saved, and are applied by the **Reset defaults** button.
 
 ### 3.1 Dark Mode Defaults
-| Setting | Unread Changes | Already Read |
-| :--- | :--- | :--- |
-| **Symbol** | `●` (Filled circle) | `●` (Filled circle) |
-| **Color (Hex)** | `#FFFFFF` | `#54595D` |
-| **Size (`em`)** | `1.0` | `1.0` |
-| **Font Weight** | `normal` | `normal` |
+| Setting         | Unread Changes      | Already Read        |
+| :-------------- | :------------------ | :------------------ |
+| **Symbol**      | `●` (Filled circle) | `●` (Filled circle) |
+| **Color (Hex)** | `#FFFFFF`           | `#54595D`           |
+| **Size (`em`)** | `1.0`               | `1.0`               |
+| **Font Weight** | `normal`            | `normal`            |
 
 ### 3.2 Light Mode Defaults
-| Setting | Unread Changes | Already Read |
-| :--- | :--- | :--- |
-| **Symbol** | `●` (Filled circle) | `○` (Hollow circle) |
-| **Color (Hex)** | `#54595D` | `#5C6165` |
-| **Size (`em`)** | `1.0` | `1.0` |
-| **Font Weight** | `normal` | `normal` |
-
---- | :--- | :--- |
-| **Symbol** | `●` (Filled circle) | `●` (Filled circle) |
-| **Color (Hex)** | `#FFFFFF` | `#54595D` |
-| **Size (`em`)** | `1.0` | `1.0` |
-| **Font Weight** | `normal` | `normal` |
-
----
+| Setting         | Unread Changes      | Already Read        |
+| :-------------- | :------------------ | :------------------ |
+| **Symbol**      | `●` (Filled circle) | `○` (Hollow circle) |
+| **Color (Hex)** | `#54595D`           | `#5C6165`           |
+| **Size (`em`)** | `1.0`               | `1.0`               |
+| **Font Weight** | `normal`            | `normal`            |
 
 ## 4. Watchlist Trigger Link Placement
 * **Primary Location:** Append a **Customize indicators** link (`#ca-wl-indicators`) directly at the end of the horizontal Watchlist navigation tab bar alongside *View watchlist*, *Edit watchlist*, *Manage labels*, *Edit raw watchlist*, and *Clear watchlist* (cloning the adjacent `<li>` / inner `<span>` structure so vertical alignment and spacing match natively).

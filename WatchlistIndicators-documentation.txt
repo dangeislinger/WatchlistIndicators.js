@@ -1,14 +1,13 @@
-{{Userscript
+{{Infobox Wikipedia user script
 | name        = WatchlistIndicators
-| author      = YourUsername
-| description = Adds an interactive settings dialog to customize the read and unread indicator symbols, colors, sizes, and font weights on the modern Watchlist.
-| status      = Active
-| updated     = {{subst:CURRENTMONTHNAME}} {{subst:CURRENTDAY}}, {{subst:CURRENTYEAR}}
-| source      = User:YourUsername/WatchlistIndicators.js
+| desc        = Adds an interactive settings dialog to customize the read and unread indicator symbols, colors, sizes, and font weights on the modern Watchlist.
+| author      = [[User:Widgetkid|Widgetkid]]
+| status      = Beta
+| source      = [[User:Widgetkid/WatchlistIndicators.js]]
 | skins       = Vector 2022, Vector, Monobook, Timeless
-| released    = {{subst:CURRENTMONTHNAME}} {{subst:CURRENTDAY}}, {{subst:CURRENTYEAR}}
+| released    = December 7, 2026
+| updated     = 
 }}
-
 '''WatchlistIndicators''' is a user script that replaces the default white and grey dots on Wikipedia's modern [[Special:Watchlist|Watchlist]] (Structured Change Filters / RCFilters) with customizable symbols, emojis, colors, sizes, and font weights—especially helpful in dark mode where the default indicators can be low-contrast.
 
 == Features ==
@@ -20,8 +19,8 @@
 
 == Installation ==
 # Copy the following line:
-#: <code><nowiki>{{subst:lusc|User:YourUsername/WatchlistIndicators.js}}</nowiki></code>
-#: ''(Alternatively, use <code><nowiki>importScript( 'User:YourUsername/WatchlistIndicators.js' );</nowiki></code>)''
+#: <code><nowiki>{{subst:lusc|User:Widgetkid/WatchlistIndicators.js}}</nowiki></code>
+#: ''(Alternatively, use <code><nowiki>importScript( 'User:Widgetkid/WatchlistIndicators.js' );</nowiki></code>)''
 # Paste it into your [[Special:MyPage/common.js|common.js]] page (or your skin-specific JS page such as [[Special:MyPage/vector-2022.js|vector-2022.js]]).
 # Save the page and perform a [[Wikipedia:Bypass your cache|hard refresh]] (<code>Ctrl+Shift+R</code> on Windows/Linux, or <code>Cmd+Shift+R</code> on Mac).
 
@@ -34,10 +33,5 @@
 == Compatibility Notes ==
 * Designed for Wikipedia's modern Watchlist interface (with ''Use non-JavaScript interface'' disabled in [[Special:Preferences#mw-prefsection-watchlist|Watchlist preferences]]).
 * If you previously added manual CSS rules targeting <code>.mw-rcfilters-ui-highlights-color-none</code> to your [[Special:MyPage/common.css|common.css]], remove them so they do not override this script's settings.
-
-== See also ==
-* [[Wikipedia:User scripts/List#Watchlist]]
-* [[Wikipedia:Customizing watchlists]]
-* [[MediaWiki:Gadget-WatchlistGreenIndicators.css]]
 
 [[Category:Wikipedia scripts]]

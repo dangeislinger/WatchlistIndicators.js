@@ -13,6 +13,8 @@
  *   independently for unread and already-read watchlist entries.
  * - Includes an isolated Dark/Light live preview box that automatically detects the user's
  *   active Wikipedia theme and leaves the live Watchlist untouched until "Save" is clicked.
+ * - Adds "Unread changes" and "Already read" entries to the Watchlist's "List of abbreviations"
+ *   box, showing the selected symbols; each label opens the settings dialog.
  * - Saves preferences cleanly to the user's MediaWiki account via mw.Api().saveOption().
  *
  * Installation:
@@ -339,18 +341,27 @@
             '}',
             '/* Unread watchlist rows (edited since user last visited) */',
             '.mw-special-Watchlist .mw-changeslist-watchedunseen .mw-rcfilters-ui-highlights-color-none::before,',
-            '.mw-special-Watchlist .mw-changeslist-line-watched .mw-rcfilters-ui-highlights-color-none::before {',
+            '.mw-special-Watchlist .mw-changeslist-line-watched .mw-rcfilters-ui-highlights-color-none::before,',
+            '.mw-special-Watchlist .mw-changeslist-legend .wl-legend-unread::before {',
             '    content: "' + unreadSym + '";',
             '    color: ' + unreadColor + ';',
             '    font-weight: ' + unreadWeight + ';',
             '    font-size: ' + unreadSize + 'em;',
             '}',
             '/* Already-read watchlist rows */',
-            '.mw-special-Watchlist .mw-changeslist-line-not-watched .mw-rcfilters-ui-highlights-color-none::before {',
+            '.mw-special-Watchlist .mw-changeslist-line-not-watched .mw-rcfilters-ui-highlights-color-none::before,',
+            '.mw-special-Watchlist .mw-changeslist-legend .wl-legend-read::before {',
             '    content: "' + readSym + '";',
             '    color: ' + readColor + ';',
             '    font-weight: ' + readWeight + ';',
             '    font-size: ' + readSize + 'em;',
+            '}',
+            '/* Legend box: start each entry on its own row, even next to an oversized symbol */',
+            '.mw-special-Watchlist .mw-changeslist-legend .wl-legend-term {',
+            '    clear: left;',
+            '}',
+            '.mw-special-Watchlist .mw-changeslist-legend .wl-legend-term span::before {',
+            '    line-height: 1;',
             '}'
         ].join('\n');
 
@@ -1334,9 +1345,61 @@
             });
         }
 
+        // --- LEGEND ENTRIES ---
+        /**
+         * Adds "Unread changes" and "Already read" entries to the "List of abbreviations" box,
+         * directly below "b Bot edit". The symbols themselves are drawn by the CSS written in
+         * applyStylesToWatchlist(), so they update as soon as new settings are saved.
+         * Safe to call repeatedly: a box that already has the entries is skipped.
+         */
+        function addLegendEntries() {
+            $('.mw-changeslist-legend dl').each(function () {
+                var $list = $(this);
+                if ($list.find('.wl-legend-term').length) {
+                    return;
+                }
+
+                var $entries = $();
+                [
+                    { type: 'unread', label: 'Unread changes' },
+                    { type: 'read', label: 'Already read' }
+                ].forEach(function (entry) {
+                    var $term = el('dt')
+                        .addClass('wl-legend-term')
+                        .append(el('span').addClass('wl-legend-' + entry.type).attr('aria-hidden', 'true'));
+                    var $link = el('a')
+                        .attr('href', '#')
+                        .attr('title', 'Customize watchlist indicators')
+                        .text(entry.label)
+                        .on('click', function (e) {
+                            e.preventDefault();
+                            openIndicatorDialog();
+                        });
+                    $entries = $entries.add($term).add(el('dd').append($link));
+                });
+
+                // Place after "Bot edit"; otherwise before "(±123)"; otherwise at the end.
+                var $bot = $list.children('dd.mw-changeslist-legend-bot');
+                var $plusMinus = $list.children('dt.mw-plusminus-pos');
+                if ($bot.length) {
+                    $bot.last().after($entries);
+                } else if ($plusMinus.length) {
+                    $plusMinus.first().before($entries);
+                } else {
+                    $list.append($entries);
+                }
+            });
+        }
+
+        // The interface can build or redraw parts of the page after load, so check again then.
+        mw.hook('wikipage.content').add(addLegendEntries);
+        mw.hook('structuredChangeFilters.ui.initialized').add(addLegendEntries);
+
         // --- TRIGGER LINK INJECTION ---
         // Wait for DOM ready, then append "Customize indicators" to the Watchlist navigation tab bar.
         $(function () {
+            addLegendEntries();
+
             var $clearLink = $('a[href*="Special:EditWatchlist/clear"]').first();
             var $clearLi = $clearLink.closest('li');
             var $tabList = $clearLi.parent('ul');

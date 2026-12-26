@@ -1,7 +1,7 @@
 # WatchlistIndicators.js — Functional & UI Requirements Specification
 
 ## 1. Overview & Scope
-* **Purpose:** A MediaWiki user script for English Wikipedia (`Special:Watchlist`) that lets users customize the read and unread indicator dots in the modern Watchlist interface (Structured Change Filters / RCFilters) via an interactive OOUI dialog.
+* **Purpose:** A MediaWiki user script for English Wikipedia (`Special:Watchlist`) that lets users customize the read and unread indicator dots in the modern Watchlist interface (Structured Change Filters / RCFilters) via an interactive OOUI dialog, and explains the selected symbols in the Watchlist's **List of abbreviations** box.
 * **Target Execution Page:** `mw.config.get( 'wgCanonicalSpecialPageName' ) === 'Watchlist'` only.
 * **Storage Mechanism:** MediaWiki user preferences via `mw.Api().saveOption( 'userjs-watchlist-indicators', JSON.stringify( config ) )` and `mw.user.options.get( 'userjs-watchlist-indicators' )`.
 * **Live Page Isolation:** Changes made inside the configuration modal must **not** modify the underlying Watchlist page until the user explicitly clicks **Save**.
@@ -18,6 +18,9 @@
   * `.mw-special-Watchlist .mw-changeslist-line-watched .mw-rcfilters-ui-highlights-color-none::before`
 * **Already-Read Indicator Selector:**
   * `.mw-special-Watchlist .mw-changeslist-line-not-watched .mw-rcfilters-ui-highlights-color-none::before`
+* **Legend Selectors:** The same rules also target the legend entries (Section 4.1), so both always match the Watchlist rows:
+  * Unread: `.mw-special-Watchlist .mw-changeslist-legend .wl-legend-unread::before`
+  * Already Read: `.mw-special-Watchlist .mw-changeslist-legend .wl-legend-read::before`
 * **Sanitization:**
   * Escape backslashes, double quotes, and newlines in `content: "..."`.
   * Validate 6-digit hex color codes (`/^#[0-9A-Fa-f]{6}$/`).
@@ -47,6 +50,17 @@ Defaults depend on the user's active Wikipedia light/dark mode (detected the sam
 * **Primary Location:** Append a **Customize indicators** link (`#ca-wl-indicators`) directly at the end of the horizontal Watchlist navigation tab bar alongside *View watchlist*, *Edit watchlist*, *Manage labels*, *Edit raw watchlist*, and *Clear watchlist* (cloning the adjacent `<li>` / inner `<span>` structure so vertical alignment and spacing match natively).
 * **Fallback Location:** If the standard tab list cannot be found (e.g., the skin does not render the *Clear watchlist* tab), append the link (`#ca-wl-indicators`, preceded by ` | `) to the first `.mw-watchlist-toollinks` element instead.
 * **Secondary Location:** Always add a **Watchlist indicators** link (`#t-wl-indicators`) to the page's **Tools** menu (`p-tb`) via `mw.util.addPortletLink()`, which opens the same dialog.
+
+---
+
+### 4.1 List of Abbreviations Entries
+* **Entries:** Add **Unread changes** and **Already read**, in that order, to the `.mw-changeslist-legend` box.
+* **Position:** Directly below **b Bot edit**. If that entry is missing, place them before **(±123)**; if both are missing, at the end of the list.
+* **Symbol Appearance:** Each symbol uses the selected character, color, and `normal`/`bold` weight (saved or default), and updates upon **Save** without a page reload.
+* **Sizing:** Label text matches the other legend entries. The user's `em` size multiplies the legend's text size (e.g., `1.2em` in a box at 80% of normal text displays at 96%).
+* **Labels:** Each label is a link that opens the settings dialog (tooltip `Customize watchlist indicators`). The symbols are hidden from screen readers (`aria-hidden`), which read the labels.
+* **Layout:** Each entry starts on its own row, and the symbol's `line-height` is `1`.
+* **Redraws:** Re-check on the `wikipage.content` and `structuredChangeFilters.ui.initialized` hooks, never adding duplicate entries.
 
 ---
 
@@ -94,7 +108,7 @@ Defaults depend on the user's active Wikipedia light/dark mode (detected the sam
 * **Controls & Edge Alignment:**
   * **Bottom-Left Edge:** **Reset defaults** button (restores the defaults for the active light/dark mode, per Section 3) flush against the bottom-left corner of the modal border.
   * **Right:** Bold **Cancel** text link (`font-weight: bold`), positioned immediately to the left of the **Save** button.
-  * **Bottom-Right Edge:** Primary **Save** button flush against the bottom-right corner of the modal border (persists JSON via `mw.Api().saveOption()`, updates live Watchlist CSS, shows a MediaWiki success notification, and closes the dialog).
+  * **Bottom-Right Edge:** Primary **Save** button flush against the bottom-right corner of the modal border (persists JSON via `mw.Api().saveOption()`, updates live Watchlist and legend CSS, shows a MediaWiki success notification, and closes the dialog).
 
 ---
 
